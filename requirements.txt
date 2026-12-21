@@ -1,0 +1,8 @@
+# No third-party Python packages are required.
+# The application uses only the Python standard library, including tkinter,
+# tkinter.ttk, dataclasses, fractions and unittest.
+
+# Ubuntu/Debian: tkinter is supplied by the system package `python3-tk`
+#   sudo apt install python3-tk
+# Windows: tkinter is included with the official Python installer when the
+#   "tcl/tk and IDLE" optional feature is selected.

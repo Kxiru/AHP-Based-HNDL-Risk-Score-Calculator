@@ -1,0 +1,203 @@
+# AHP-Based HNDL Risk Score Calculator
+
+A standalone Tkinter desktop application implementing a reproducible,
+semi-quantitative risk-prioritisation model for Harvest-Now Decrypt-Later
+(HNDL) confidentiality risk in hypothetical cloud-based Electronic Health
+Record (EHR) configurations.
+
+## Research context
+
+- **Research project:** *A Computational Model for Evaluating Harvest-Now Decrypt-Later (HNDL) Risk in Cloud-based EHR Systems Using AHP-Weighted Risk Scoring*
+- **Researcher:** Nkeiruka Nosakhare Whenu
+- **Module:** COM00151M
+- **Supervisor:** Piyush Dhawankar
+- **Institution:** University of York, MSc Computer Science with Cyber Security Independent Research Project
+
+HNDL describes an adversary harvesting encrypted data now and decrypting it
+later when a cryptographically relevant quantum computer (CRQC) becomes
+available. This application assesses three retained dimensions:
+
+1. **Cryptographic Exposure (CE)** - reliance on RSA/ECC-based key establishment.
+2. **Migration Readiness (MR)** - organisational PQC migration planning stage.
+3. **Data Longevity (DL)** - required confidentiality lifetime of the records.
+
+Each dimension is scored on an anchored ordinal scale from 1 to 4, with a
+higher score always indicating greater HNDL risk. No additional dimensions are
+included in the composite score.
+
+This is an academic research artefact, not a commercial cybersecurity product
+or a validated real-world risk assessment instrument.
+
+## Intended use and limitations
+
+The composite score is a continuous, semi-quantitative prioritisation index.
+It is **not** a probability of attack or breach, **not** a prediction of when a
+CRQC will become available, and **not** an absolute measure of real-world risk.
+The configurations supplied with the application are hypothetical
+demonstrations. The full set of limitations is documented below and in the
+application's Methodology / About view.
+
+## Features
+
+- Anchored scoring for CE, MR and DL, including an indefinite DL option.
+- Editable, user-named hypothetical configurations (two included by default).
+- AHP pairwise comparisons on Saaty's scale with enforced reciprocity.
+- Priority weights from the normalised principal eigenvector (power iteration).
+- Maximum eigenvalue, Consistency Index (CI), Random Consistency Index (RI)
+  and Consistency Ratio (CR) with a CR < 0.10 acceptance check.
+- Weighted composite HNDL risk score with per-dimension contributions.
+- Side-by-side configuration comparison.
+- Deterministic one-at-a-time (OAT) scoring and weight sensitivity analysis.
+- Input validation with user-friendly error messages.
+
+The interface, sensitivity analysis and comparison views are completed in the
+later development commits; this initial commit establishes the project
+structure and foundational model constants.
+
+## Methodology overview
+
+The three dimensions are ordered CE, MR, DL. The initial researcher-derived
+pairwise comparison matrix is:
+
+| | CE | MR | DL |
+|---|---:|---:|---:|
+| CE | 1 | 2 | 1/2 |
+| MR | 1/2 | 1 | 1/4 |
+| DL | 2 | 4 | 1 |
+
+These judgements mean CE is twice as influential as MR, DL is twice as
+influential as CE, and DL is four times as influential as MR. They are
+literature-informed researcher judgements, not universal or empirically
+established weights.
+
+Using the normalised principal eigenvector method, the expected results are:
+
+| Measure | Expected result |
+|---|---:|
+| CE weight | 0.2857 |
+| MR weight | 0.1429 |
+| DL weight | 0.5714 |
+| Lambda max | 3.000 |
+| CI | 0.000 |
+| RI | 0.58 |
+| CR | 0.000 |
+
+The composite score is `R = w_CE * s_CE + w_MR * s_MR + w_DL * s_DL`. Because
+the weights sum to one and each score lies in 1-4, R also lies in 1-4. There
+are no validated low/moderate/high risk bands.
+
+## Requirements
+
+- Python 3.9 or newer.
+- Tkinter with ttk. On Ubuntu/Debian this is the `python3-tk` system package;
+  on Windows it ships with the official Python installer ("tcl/tk and IDLE").
+- No third-party Python packages: `requirements.txt` is intentionally
+  comment-only. It cannot install tkinter; tkinter must exist in the Python
+  installation that creates the virtual environment.
+
+## Installation and reproduction
+
+### Ubuntu / Debian
+
+Automatic setup (installs system packages, creates `.venv`, verifies tkinter
+and runs the tests):
+
+```bash
+bash scripts/setup-ubuntu.sh
+```
+
+Manual setup:
+
+```bash
+sudo apt update
+sudo apt install python3 python3-venv python3-tk git
+
+git clone <repository-url>
+cd AHP-Based-HNDL-Risk-Score-Calculator
+
+python3 -m venv .venv
+source .venv/bin/activate
+
+pip install -r requirements.txt
+
+python main.py
+```
+
+### Windows (PowerShell)
+
+Automatic setup:
+
+```powershell
+.\scripts\setup-windows.ps1
+```
+
+Manual setup:
+
+```powershell
+git clone <repository-url>
+cd AHP-Based-HNDL-Risk-Score-Calculator
+
+py -m venv .venv
+.venv\Scripts\Activate.ps1
+
+pip install -r requirements.txt
+
+py main.py
+```
+
+If `py` is unavailable, use `python` in its place.
+
+## Running the tests
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+The unittest suite is added in a later development commit; until then this
+command reports that no tests were run.
+
+## Project structure
+
+```text
+AHP-Based-HNDL-Risk-Score-Calculator/
+├── main.py                 # Entry point: python main.py
+├── README.md
+├── requirements.txt        # Comment-only; no third-party dependencies
+├── .gitignore
+├── app/
+│   ├── __init__.py
+│   ├── models.py           # Scoring anchors, AHP constants, data models
+│   └── gui.py              # Tkinter application (scaffold in this commit)
+├── tests/
+│   └── __init__.py
+├── docs/                   # Methodology documentation (added later)
+└── scripts/
+    ├── setup-ubuntu.sh
+    └── setup-windows.ps1
+```
+
+`scoring.py`, `ahp.py`, `validation.py`, `sensitivity.py`,
+`docs/methodology.md` and the automated tests are added in subsequent
+commits.
+
+## Limitations
+
+- The model is semi-quantitative.
+- The three dimensions are a selected subset of wider HNDL risk factors.
+- The scoring anchors are researcher-derived and literature-informed.
+- The AHP pairwise comparisons are researcher judgements, not expert-elicited
+  universal weights.
+- AHP consistency measures internal coherence, not objective validity.
+- The additive weighted-sum model assumes dimensions contribute independently.
+- Migration readiness is a proxy, not a direct migration-time measurement.
+- Hypothetical configurations do not establish real-world validity.
+- The model assesses HNDL confidentiality risk, not integrity or availability.
+- The score does not predict when a CRQC will become available.
+- Sensitivity analysis shows dependence on assumptions; it does not validate
+  the model.
+
+## Academic context and attribution
+
+This repository contains the computational artefact for an MSc Computer
+Science with Cyber Security Independent Research Project at the University of
+York. No external validation or citations are claimed here.
