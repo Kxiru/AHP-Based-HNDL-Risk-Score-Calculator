@@ -80,9 +80,17 @@ def build_configuration(
     )
 
 
+def parse_perturbation_percent(text: str) -> float:
+    """Convert a percentage input into a relative proportion (e.g. 10 -> 0.10)."""
+    value = parse_number(text, "Perturbation percentage")
+    if value <= 0 or value >= 100:
+        raise InputError("Perturbation percentage must be greater than 0 and less than 100.")
+    return value / 100.0
+
+
 def completeness_message(configuration: Configuration) -> str:
     """Describe whether a configuration is ready for comparison."""
     missing = configuration.missing_inputs()
     if missing:
         return "Incomplete - missing: " + ", ".join(missing)
-    return "Ready for comparison"
+    return "Ready for comparison and sensitivity analysis"

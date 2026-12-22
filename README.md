@@ -46,13 +46,11 @@ application's Methodology / About view.
 - Maximum eigenvalue, Consistency Index (CI), Random Consistency Index (RI)
   and Consistency Ratio (CR) with a CR < 0.10 acceptance check.
 - Weighted composite HNDL risk score with per-dimension contributions.
-- Side-by-side configuration comparison.
-- Deterministic one-at-a-time (OAT) scoring and weight sensitivity analysis.
-- Input validation with user-friendly error messages.
-
-The interface, sensitivity analysis and comparison views are completed in the
-later development commits; this initial commit establishes the project
-structure and foundational model constants.
+- Side-by-side configuration comparison with score difference and ranking.
+- Deterministic one-at-a-time (OAT) scoring sensitivity (+/-1 per dimension).
+- Deterministic OAT weight sensitivity (relative perturbation, renormalised
+  weights, configurable percentage; default 10%).
+- Input validation with user-friendly error messages and completeness status.
 
 ## Methodology overview
 
@@ -153,8 +151,7 @@ If `py` is unavailable, use `python` in its place.
 python -m unittest discover -s tests -v
 ```
 
-The unittest suite is added in a later development commit; until then this
-command reports that no tests were run.
+(The automated unittest suite is added in the dedicated tests commit.)
 
 ## Project structure
 
@@ -167,18 +164,19 @@ AHP-Based-HNDL-Risk-Score-Calculator/
 ├── app/
 │   ├── __init__.py
 │   ├── models.py           # Scoring anchors, AHP constants, data models
-│   └── gui.py              # Tkinter application (scaffold in this commit)
+│   ├── scoring.py          # CE/MR/DL scoring and weighted composite score
+│   ├── ahp.py              # Pairwise matrix, eigenvector, CI/RI/CR
+│   ├── validation.py       # User-facing input parsing and checks
+│   ├── sensitivity.py      # OAT scoring and weight sensitivity analysis
+│   └── gui.py              # Tkinter/ttk interface and presentation
 ├── tests/
-│   └── __init__.py
-├── docs/                   # Methodology documentation (added later)
+│   └── __init__.py         # Test suite added in a dedicated commit
+├── docs/
+│   └── methodology.md      # Method summary and limitations
 └── scripts/
-    ├── setup-ubuntu.sh
-    └── setup-windows.ps1
+    ├── setup-ubuntu.sh     # Ubuntu venv + tkinter check + tests
+    └── setup-windows.ps1   # Windows venv + tkinter check + tests
 ```
-
-`scoring.py`, `ahp.py`, `validation.py`, `sensitivity.py`,
-`docs/methodology.md` and the automated tests are added in subsequent
-commits.
 
 ## Limitations
 
