@@ -151,7 +151,9 @@ If `py` is unavailable, use `python` in its place.
 python -m unittest discover -s tests -v
 ```
 
-(The automated unittest suite is added in the dedicated tests commit.)
+The suite covers CE/MR/DL scoring boundaries, AHP eigenvector/consistency
+behaviour, invalid-matrix detection, composite score bounds, and OAT scoring
+and weight sensitivity constraints.
 
 ## Project structure
 
