@@ -162,7 +162,7 @@ class AhpResult:
 
     @property
     def is_consistent(self) -> bool:
-        return self.cr < CR_THRESHOLD
+        return self.cr <= CR_THRESHOLD
 
 
 @dataclass(frozen=True)

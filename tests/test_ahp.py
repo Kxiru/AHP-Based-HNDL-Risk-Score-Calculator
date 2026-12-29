@@ -57,7 +57,7 @@ class AhpTests(unittest.TestCase):
         ahp.set_comparison(matrix, 0, 2, 9)
         ahp.set_comparison(matrix, 1, 2, 1.0 / 9.0)
         result = ahp.consistency(matrix)
-        self.assertGreaterEqual(result.cr, 0.10)
+        self.assertGreater(result.cr, 0.10)
         self.assertFalse(result.is_consistent)
 
     def test_convergence_error_for_impossible_case(self) -> None:

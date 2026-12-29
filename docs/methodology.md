@@ -125,7 +125,7 @@ Consistency is measured as:
 `CR = CI / RI`
 
 For `n = 3`, the application uses `RI = 0.58`. A matrix is reported as
-consistent when `CR < 0.10`. The default matrix is perfectly consistent
+consistent when `CR <= 0.10`. The default matrix is perfectly consistent
 (`CI = 0.000`, `CR = 0.000`).
 
 Consistency measures internal coherence of the pairwise judgements. It does not
@@ -149,9 +149,15 @@ low/moderate/high risk category.
 The application performs deterministic one-at-a-time (OAT) sensitivity
 analysis.
 
+- **Judgement sensitivity (as in the research report):** each pairwise
+  judgement (CE vs MR, DL vs CE, DL vs MR) is moved one Saaty step in each
+  direction (for example 2 -> 1 and 2 -> 3), with its reciprocal following. The
+  weights, CR, composite scores, ranking and score margin are recomputed. The
+  ranking is robust if it is unchanged under all variants; any variant that
+  reverses it is reported as a tipping point.
 - **Scoring sensitivity:** each dimension score is increased or decreased by 1
   where the 1-4 bounds permit, while other scores and weights remain fixed.
-- **Weight sensitivity:** one baseline weight is increased or decreased by a
+- **Supplementary weight sensitivity (not in the report):** one baseline weight is increased or decreased by a
   configurable relative percentage (default 10%), the weight vector is
   renormalised to remain positive and sum to one, and the composite score is
   recalculated.

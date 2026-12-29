@@ -44,11 +44,13 @@ application's Methodology / About view.
 - AHP pairwise comparisons on Saaty's scale with enforced reciprocity.
 - Priority weights from the normalised principal eigenvector (power iteration).
 - Maximum eigenvalue, Consistency Index (CI), Random Consistency Index (RI)
-  and Consistency Ratio (CR) with a CR < 0.10 acceptance check.
+  and Consistency Ratio (CR) with a CR <= 0.10 acceptance check.
 - Weighted composite HNDL risk score with per-dimension contributions.
 - Side-by-side configuration comparison with score difference and ranking.
+- Deterministic OAT judgement sensitivity (each pairwise judgement moved one
+  Saaty step; weights, CR, scores, ranking and tipping points reported).
 - Deterministic one-at-a-time (OAT) scoring sensitivity (+/-1 per dimension).
-- Deterministic OAT weight sensitivity (relative perturbation, renormalised
+- Supplementary OAT weight sensitivity (relative perturbation, renormalised
   weights, configurable percentage; default 10%).
 - Input validation with user-friendly error messages and completeness status.
 

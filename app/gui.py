@@ -417,7 +417,11 @@ class App(tk.Tk):
     def _build_sensitivity(self, view: ttk.Frame) -> None:
         ttk.Label(view, text="Sensitivity analysis", style="Title.TLabel").pack(anchor="w")
         ttk.Label(view, text="Deterministic one-at-a-time (OAT) analysis. Baseline results remain visible for comparison. Sensitivity analysis evaluates dependence on assumptions; it does not validate the model.", style="Muted.TLabel", wraplength=820, justify="left").pack(anchor="w", pady=(6, 12))
-        controls = ttk.LabelFrame(view, text="Weight perturbation control", style="Card.TLabelframe", padding=10)
+        ttk.Label(view, text="Judgement sensitivity (each pairwise judgement moved one Saaty step; reciprocal follows)", style="Heading.TLabel").pack(anchor="w", pady=(0, 6))
+        self.judgement_sensitivity_tree = self._make_tree(view, ("comparison", "change", "weights", "cr", "composites", "ranking", "margin", "tipping"), {
+            "comparison": "Judgement", "change": "Change", "weights": "Weights (CE, MR, DL)", "cr": "CR", "composites": "R per configuration", "ranking": "Ranking", "margin": "Margin", "tipping": "Ranking changed"
+        }, height=7)
+        controls = ttk.LabelFrame(view, text="Supplementary weight perturbation control", style="Card.TLabelframe", padding=10)
         controls.pack(fill="x")
         ttk.Label(controls, text="Relative perturbation (%)", style="Card.TLabel").pack(side="left")
         self.perturbation_var = tk.StringVar(value=str(int(DEFAULT_WEIGHT_PERTURBATION * 100)))
@@ -429,7 +433,7 @@ class App(tk.Tk):
         self.score_sensitivity_tree = self._make_tree(view, ("configuration", "dimension", "original", "perturbed", "base", "new", "delta"), {
             "configuration": "Configuration", "dimension": "Dimension", "original": "Original score", "perturbed": "Perturbed score", "base": "Baseline R", "new": "New R", "delta": "Delta"
         }, height=8)
-        ttk.Label(view, text="Weight sensitivity (one weight perturbed, then renormalised)", style="Heading.TLabel").pack(anchor="w", pady=(8, 6))
+        ttk.Label(view, text="Supplementary weight sensitivity (one weight perturbed, then renormalised)", style="Heading.TLabel").pack(anchor="w", pady=(8, 6))
         self.weight_sensitivity_tree = self._make_tree(view, ("configuration", "dimension", "direction", "weights", "base", "new", "delta", "relative"), {
             "configuration": "Configuration", "dimension": "Dimension", "direction": "Direction", "weights": "Perturbed weights (CE, MR, DL)", "base": "Baseline R", "new": "New R", "delta": "Delta", "relative": "Relative %"
         }, height=8)
@@ -509,9 +513,9 @@ class App(tk.Tk):
         self.consistency_labels["ri"].configure(text=f"RI: {result.ri:.2f}")
         self.consistency_labels["cr"].configure(text=f"CR: {result.cr:.6f} (threshold {CR_THRESHOLD:.2f})")
         if result.is_consistent:
-            self.consistency_status.configure(text="Consistent: CR < 0.10. The judgements are internally coherent (not objectively validated).")
+            self.consistency_status.configure(text="Consistent: CR <= 0.10. The judgements are internally coherent (not objectively validated).")
         else:
-            self.consistency_status.configure(text="Review judgements: CR >= 0.10. The application will not auto-modify judgements; review the matrix manually.")
+            self.consistency_status.configure(text="Review judgements: CR > 0.10. The application will not auto-modify judgements; review the matrix manually.")
 
     def _update_results_view(self) -> None:
         for tree in (self.results_tree, self.comparison_tree, self.dashboard_tree):
@@ -576,7 +580,7 @@ class App(tk.Tk):
             card.configure(text=text)
 
     def _update_sensitivity_view(self) -> None:
-        for tree in (self.score_sensitivity_tree, self.weight_sensitivity_tree):
+        for tree in (self.judgement_sensitivity_tree, self.score_sensitivity_tree, self.weight_sensitivity_tree):
             for item in tree.get_children():
                 tree.delete(item)
         if not self.results or self.ahp_result is None:
@@ -599,8 +603,22 @@ class App(tk.Tk):
             weights = ", ".join(f"{value:.3f}" for value in row.perturbed_weights)
             self.weight_sensitivity_tree.insert("", "end", values=(row.configuration_name, row.dimension, row.direction, weights, f"{row.baseline_composite:.3f}", f"{row.perturbed_composite:.3f}", f"{row.delta:+.3f}", f"{row.relative_change_percent:+.2f}%"))
 
+        judgement_rows = sensitivity.judgement_sensitivity(self.matrix, self.results)
+        for row in judgement_rows:
+            self.judgement_sensitivity_tree.insert("", "end", values=(
+                row.comparison,
+                f"{ahp.saaty_label(row.original_value)} -> {ahp.saaty_label(row.perturbed_value)}",
+                ", ".join(f"{value:.3f}" for value in row.weights),
+                f"{row.cr:.3f}",
+                ", ".join(f"{value:.3f}" for _, value in row.composites),
+                " > ".join(row.ranking),
+                "n/a" if row.margin is None else f"{row.margin:.3f}",
+                "TIPPING POINT" if row.ranking_changed else "No",
+            ))
+        tipping = [f"{row.comparison} {ahp.saaty_label(row.original_value)} -> {ahp.saaty_label(row.perturbed_value)}" for row in judgement_rows if row.ranking_changed]
         ranking_notes = []
         if len(self.results) >= 2:
+            ranking_notes.append("Judgement sensitivity tipping points: " + ("; ".join(tipping) if tipping else "none; the ranking is robust to every one-step judgement change."))
             baseline_order = [item.configuration_name for item in sorted(self.results, key=lambda item: item.composite, reverse=True)]
             changed = False
             for index, _dimension in enumerate(DIMENSIONS):
@@ -626,7 +644,7 @@ class App(tk.Tk):
             unique = list(dict.fromkeys(self.errors))
             self.banner.configure(text="Issues: " + " | ".join(unique[:4]), style="Error.TLabel")
         elif self.ahp_result is not None and not self.ahp_result.is_consistent:
-            self.banner.configure(text="Warning: pairwise judgements may require review (CR >= 0.10).", style="Warn.TLabel")
+            self.banner.configure(text="Warning: pairwise judgements may require review (CR > 0.10).", style="Warn.TLabel")
         else:
             self.banner.configure(text="All inputs valid. Composite scores are semi-quantitative prioritisation indices (not probabilities).", style="Ok.TLabel")
 
