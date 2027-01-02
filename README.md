@@ -169,7 +169,9 @@ AHP-Based-HNDL-Risk-Score-Calculator/
 │   ├── scoring.py          # CE/MR/DL scoring and weighted composite score
 │   ├── ahp.py              # Pairwise matrix, eigenvector, CI/RI/CR
 │   ├── validation.py       # User-facing input parsing and checks
-│   ├── sensitivity.py      # OAT scoring and weight sensitivity analysis
+│   ├── sensitivity.py      # OAT judgement and scoring sensitivity analysis
+│   ├── theme.py            # Colour palette and fonts
+│   ├── widgets.py          # Scrollable frame, tooltips, table hover text
 │   └── gui.py              # Tkinter/ttk interface and presentation
 ├── tests/
 │   └── __init__.py         # Test suite added in a dedicated commit

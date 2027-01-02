@@ -62,33 +62,12 @@ class JudgementSensitivityRow:
         return self.cr <= CR_THRESHOLD
 
 
-def _validate_scores(scores: Sequence[int]) -> Tuple[int, int, int]:
-    values = tuple(scores)
-    if len(values) != 3:
-        raise ValueError("Exactly three dimension scores are required.")
-    for score in values:
-        if not SCORE_MIN <= score <= SCORE_MAX:
-            raise ValueError(f"Scores must remain within {SCORE_MIN}-{SCORE_MAX}.")
-    return values  # type: ignore[return-value]
-
-
-def _validate_weights(weights: Sequence[float]) -> Tuple[float, float, float]:
-    values = tuple(float(weight) for weight in weights)
-    if len(values) != 3:
-        raise ValueError("Exactly three baseline weights are required.")
-    if any(weight <= 0 for weight in values):
-        raise ValueError("Baseline weights must be positive.")
-    if abs(sum(values) - 1.0) > 1e-6:
-        raise ValueError("Baseline weights must sum to 1.")
-    return values  # type: ignore[return-value]
-
-
 def scoring_sensitivity(
     configuration_name: str, scores: Sequence[int], weights: Sequence[float]
 ) -> List[ScoringSensitivityRow]:
     """Perturb each dimension score by +/-1 where the 1-4 bounds permit."""
-    baseline_scores = _validate_scores(scores)
-    baseline_weights = _validate_weights(weights)
+    baseline_scores = tuple(scores)
+    baseline_weights = tuple(weights)
     baseline = composite_score(baseline_weights, baseline_scores)
     rows: List[ScoringSensitivityRow] = []
     for index, dimension in enumerate(DIMENSIONS):

@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 import tkinter as tk
 from tkinter import font as tkfont, ttk
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from app import ahp, scoring, sensitivity, validation
 from app.models import (
@@ -33,9 +33,14 @@ from app.models import (
     ConfigurationResult,
     default_configurations,
 )
+from app.theme import ACCENT, BG, ERROR, HEADING_FONT, MUTED, PANEL, PANEL_ALT, SIDEBAR, TEXT, WARN
+from app.widgets import ScrollableFrame, Tooltip, TreeHover
 
 APP_TITLE = "AHP-Based HNDL Risk Score Calculator"
 APP_SUBTITLE = "MSc Independent Research Project | University of York"
+
+WRAP_DEFAULT = 800  # initial wrap; labels at 700+ are then resized to the window
+AUTOWRAP_MIN = 700
 
 NAV_ITEMS: Tuple[Tuple[str, str], ...] = (
     ("Dashboard", "dashboard"),
@@ -46,154 +51,9 @@ NAV_ITEMS: Tuple[Tuple[str, str], ...] = (
     ("Methodology / About", "methodology"),
 )
 
-BG = "#101b2b"
-SIDEBAR = "#0d1624"
-PANEL = "#18293d"
-PANEL_ALT = "#1e3148"
-ACCENT = "#4fb3b8"
-TEXT = "#eaf2f5"
-MUTED = "#9fb4c0"
-ERROR = "#e08b8b"
-WARN = "#e2bd6d"
-OK = "#7fd1a3"
-HEADING_FONT = ("DejaVu Sans", 9, "bold")
-
-
 def full_names(text: str) -> str:
     """Expand dimension abbreviations (CE, MR, DL) to their full names."""
     return re.sub(r"\b(CE|MR|DL)\b", lambda match: DIMENSION_NAMES[match.group(1)], text)
-
-
-class TreeHover:
-    """Show the full text of a truncated table cell or heading on hover."""
-
-    def __init__(self, tree: ttk.Treeview, headings: Dict[str, str]) -> None:
-        self.tree = tree
-        self.headings = headings
-        self.window: Optional[tk.Toplevel] = None
-        self.current: Optional[Tuple[str, str]] = None
-        tree.bind("<Motion>", self._on_motion, add="+")
-        tree.bind("<Leave>", lambda _: self._hide(), add="+")
-
-    def _on_motion(self, event: tk.Event) -> None:
-        region = self.tree.identify_region(event.x, event.y)
-        column_id = self.tree.identify_column(event.x)
-        if region not in ("heading", "cell") or not column_id:
-            self._hide()
-            return
-        key = self.tree["columns"][int(column_id[1:]) - 1]
-        width = int(self.tree.column(key, "width"))
-        if region == "heading":
-            shown = str(self.tree.heading(key, "text"))
-            text = self.headings[key] if "\u2026" in shown else ""
-            target = ("heading", key)
-        else:
-            item = self.tree.identify_row(event.y)
-            text = str(self.tree.set(item, key)) if item else ""
-            cell_font = tkfont.nametofont("TkDefaultFont")
-            text = text if cell_font.measure(text) > width - 12 else ""
-            target = (item, key)
-        if not text:
-            self._hide()
-        elif target != self.current:
-            self._hide()
-            self.current = target
-            self._show(text, event.x_root, event.y_root)
-
-    def _show(self, text: str, x: int, y: int) -> None:
-        self.window = tk.Toplevel(self.tree)
-        self.window.wm_overrideredirect(True)
-        self.window.wm_geometry(f"+{x + 12}+{y + 16}")
-        tk.Label(
-            self.window, text=text, justify="left", wraplength=420,
-            background=PANEL_ALT, foreground=TEXT, relief="solid", borderwidth=1, padx=8, pady=6,
-        ).pack()
-
-    def _hide(self) -> None:
-        self.current = None
-        if self.window is not None:
-            self.window.destroy()
-            self.window = None
-
-
-class ScrollableFrame(ttk.Frame):
-    """A ttk frame with a vertical scrollbar for laptop-sized screens."""
-
-    def __init__(self, parent: tk.Widget) -> None:
-        super().__init__(parent)
-        self.canvas = tk.Canvas(self, background=BG, highlightthickness=0, bd=0)
-        self.scrollbar = ttk.Scrollbar(
-            self, orient="vertical", command=self.canvas.yview
-        )
-        self.inner = ttk.Frame(self.canvas)
-        self.inner.bind(
-            "<Configure>",
-            lambda _: self.canvas.configure(scrollregion=self.canvas.bbox("all")),
-        )
-        self._window = self.canvas.create_window((0, 0), window=self.inner, anchor="nw")
-        self.canvas.bind("<Configure>", self._on_canvas_configure)
-        self.canvas.configure(yscrollcommand=self.scrollbar.set)
-        self.canvas.pack(side="left", fill="both", expand=True)
-        self.scrollbar.pack(side="right", fill="y")
-        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            self.bind_all(sequence, self._on_mousewheel, add="+")
-
-    def _on_mousewheel(self, event: tk.Event) -> None:
-        widget = self.winfo_containing(event.x_root, event.y_root)
-        if widget is None or not str(widget).startswith(str(self)):
-            return
-        if widget.winfo_class() == "TCombobox":
-            return
-        first, last = self.canvas.yview()
-        if first <= 0.0 and last >= 1.0:
-            return
-        if event.num == 4:
-            steps = -1
-        elif event.num == 5:
-            steps = 1
-        else:
-            steps = -1 if event.delta > 0 else 1
-        self.canvas.yview_scroll(steps * 3, "units")
-
-    def _on_canvas_configure(self, event: tk.Event) -> None:
-        self.canvas.itemconfigure(self._window, width=event.width)
-        self.event_generate("<<CanvasResized>>")
-
-
-class Tooltip:
-    """Hover tooltip shown beneath a widget."""
-
-    def __init__(self, widget: tk.Widget, text: str, wraplength: int = 440, side: str = "below") -> None:
-        self.widget = widget
-        self.side = side
-        self.text = text
-        self.wraplength = wraplength
-        self.window: Optional[tk.Toplevel] = None
-        widget.bind("<Enter>", self._show, add="+")
-        widget.bind("<Leave>", self._hide, add="+")
-        widget.bind("<Destroy>", self._hide, add="+")
-
-    def _show(self, _event: Optional[tk.Event] = None) -> None:
-        if self.window is not None:
-            return
-        self.window = tk.Toplevel(self.widget)
-        self.window.wm_overrideredirect(True)
-        if self.side == "right":
-            x = self.widget.winfo_rootx() + self.widget.winfo_width() + 8
-            y = self.widget.winfo_rooty()
-        else:
-            x = self.widget.winfo_rootx()
-            y = self.widget.winfo_rooty() + self.widget.winfo_height() + 4
-        self.window.wm_geometry(f"+{x}+{y}")
-        tk.Label(
-            self.window, text=self.text, justify="left", wraplength=self.wraplength,
-            background=PANEL_ALT, foreground=TEXT, relief="solid", borderwidth=1, padx=10, pady=8,
-        ).pack()
-
-    def _hide(self, _event: Optional[tk.Event] = None) -> None:
-        if self.window is not None:
-            self.window.destroy()
-            self.window = None
 
 
 class App(tk.Tk):
@@ -238,7 +98,6 @@ class App(tk.Tk):
         style.configure("Muted.TLabel", background=BG, foreground=MUTED, font=("DejaVu Sans", 9))
         style.configure("Error.TLabel", background=BG, foreground=ERROR)
         style.configure("Warn.TLabel", background=BG, foreground=WARN)
-        style.configure("Ok.TLabel", background=BG, foreground=OK)
         style.configure("Card.TLabelframe", background=PANEL, foreground=ACCENT, borderwidth=1, relief="solid")
         style.configure("Card.TLabelframe.Label", background=PANEL, foreground=ACCENT, font=("DejaVu Sans", 10, "bold"))
         style.configure("Card.TLabel", background=PANEL, foreground=TEXT)
@@ -294,7 +153,7 @@ class App(tk.Tk):
 
         main = ttk.Frame(container)
         main.pack(side="right", fill="both", expand=True, padx=(8, 16), pady=16)
-        self.banner = ttk.Label(main, text="", style="Error.TLabel", wraplength=780, justify="left")
+        self.banner = ttk.Label(main, text="", style="Error.TLabel", wraplength=WRAP_DEFAULT, justify="left")
 
         scroller = ScrollableFrame(main)
         scroller.pack(fill="both", expand=True)
@@ -322,7 +181,7 @@ class App(tk.Tk):
             for child in widget.winfo_children():
                 if isinstance(child, ttk.Label):
                     # Labels created with a wraplength of 700+ are full-width text blocks.
-                    if not hasattr(child, "_autowrap") and int(str(child.cget("wraplength")) or 0) >= 700:
+                    if not hasattr(child, "_autowrap") and int(str(child.cget("wraplength")) or 0) >= AUTOWRAP_MIN:
                         child._autowrap = True
                     if getattr(child, "_autowrap", False):
                         offset = child.winfo_rootx() - origin
@@ -349,14 +208,14 @@ class App(tk.Tk):
             view,
             text="Navigate with the sidebar to edit inputs, inspect AHP judgements, review full results, or run sensitivity analysis.",
             style="Muted.TLabel",
-            wraplength=820,
+            wraplength=WRAP_DEFAULT,
             justify="left",
         ).pack(anchor="w", pady=(4, 14))
         summary = ttk.LabelFrame(view, text="Current model status", style="Card.TLabelframe", padding=14)
         summary.pack(fill="x", pady=(0, 10))
-        self.dashboard_status = ttk.Label(summary, text="", style="Card.TLabel", wraplength=780, justify="left")
+        self.dashboard_status = ttk.Label(summary, text="", style="Card.TLabel", wraplength=WRAP_DEFAULT, justify="left")
         self.dashboard_status.pack(anchor="w")
-        self.dashboard_detail = ttk.Label(summary, text="", style="Card.Muted.TLabel", wraplength=780, justify="left")
+        self.dashboard_detail = ttk.Label(summary, text="", style="Card.Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left")
         self.dashboard_detail.pack(anchor="w", pady=(8, 0))
 
         cards = ttk.Frame(view)
@@ -382,7 +241,7 @@ class App(tk.Tk):
             view,
             text="Assess at least two hypothetical cloud-EHR configurations independently. Higher scores always indicate greater HNDL risk.",
             style="Muted.TLabel",
-            wraplength=820,
+            wraplength=WRAP_DEFAULT,
             justify="left",
         ).pack(anchor="w", pady=(6, 12))
         self.config_container = ttk.Frame(view)
@@ -395,7 +254,7 @@ class App(tk.Tk):
             view,
             text="Incomplete configurations are excluded from comparison and sensitivity analysis and are listed as missing in their status line.",
             style="Muted.TLabel",
-            wraplength=820,
+            wraplength=WRAP_DEFAULT,
             justify="left",
         ).pack(anchor="w", pady=(2, 0))
 
@@ -424,7 +283,7 @@ class App(tk.Tk):
         ttk.Entry(card, textvariable=row["ce"], width=12).grid(row=1, column=1, sticky="w", pady=3)
         row["ce_score"] = ttk.Label(card, text="", style="Card.Muted.TLabel")
         row["ce_score"].grid(row=1, column=2, sticky="w", padx=12)
-        ttk.Label(card, text=HELP_CE, style="Card.Muted.TLabel", wraplength=760, justify="left").grid(row=2, column=1, columnspan=3, sticky="w", pady=(0, 4))
+        ttk.Label(card, text=HELP_CE, style="Card.Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left").grid(row=2, column=1, columnspan=3, sticky="w", pady=(0, 4))
 
         mr_label = ttk.Label(card, text="Migration Readiness planning stage \u24d8", style="Card.TLabel", wraplength=170, justify="left")
         mr_label.grid(row=4, column=0, sticky="nw", pady=3)
@@ -432,7 +291,7 @@ class App(tk.Tk):
         ttk.Combobox(card, textvariable=row["mr"], values=descriptions, state="readonly", width=30).grid(row=4, column=1, sticky="ew", pady=3, columnspan=2)
         row["mr_score"] = ttk.Label(card, text="", style="Card.Muted.TLabel")
         row["mr_score"].grid(row=4, column=3, sticky="w", padx=12)
-        ttk.Label(card, text=HELP_MR, style="Card.Muted.TLabel", wraplength=760, justify="left").grid(row=5, column=1, columnspan=3, sticky="w", pady=(0, 4))
+        ttk.Label(card, text=HELP_MR, style="Card.Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left").grid(row=5, column=1, columnspan=3, sticky="w", pady=(0, 4))
 
         dl_label = ttk.Label(card, text="Data Longevity (years) \u24d8", style="Card.TLabel", wraplength=170, justify="left")
         dl_label.grid(row=8, column=0, sticky="w", pady=3)
@@ -442,9 +301,9 @@ class App(tk.Tk):
         ttk.Checkbutton(card, text="Indefinite (score 4)", variable=row["indefinite"]).grid(row=8, column=2, sticky="w", padx=12)
         row["dl_score"] = ttk.Label(card, text="", style="Card.Muted.TLabel")
         row["dl_score"].grid(row=8, column=3, sticky="w", padx=12)
-        ttk.Label(card, text=HELP_DL, style="Card.Muted.TLabel", wraplength=760, justify="left").grid(row=9, column=1, columnspan=3, sticky="w", pady=(0, 4))
+        ttk.Label(card, text=HELP_DL, style="Card.Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left").grid(row=9, column=1, columnspan=3, sticky="w", pady=(0, 4))
 
-        row["status"] = ttk.Label(card, text="", style="Card.Muted.TLabel", wraplength=760, justify="left")
+        row["status"] = ttk.Label(card, text="", style="Card.Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left")
         row["status"].grid(row=11, column=0, columnspan=4, sticky="w", pady=(8, 0))
         row["widget"] = card
         self.config_rows.append(row)
@@ -507,7 +366,7 @@ class App(tk.Tk):
             view,
             text="Compare Cryptographic Exposure, Migration Readiness and Data Longevity using Saaty's scale. Only the upper triangle is edited; reciprocals and the diagonal are enforced automatically.",
             style="Muted.TLabel",
-            wraplength=820,
+            wraplength=WRAP_DEFAULT,
             justify="left",
         ).pack(anchor="w", pady=(6, 12))
         matrix_frame = ttk.LabelFrame(view, text="Pairwise comparison matrix (row vs column)", style="Card.TLabelframe", padding=12)
@@ -568,7 +427,7 @@ class App(tk.Tk):
 
     def _build_results(self, view: ttk.Frame) -> None:
         ttk.Label(view, text="Results", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(view, text="Higher composite scores indicate greater HNDL prioritisation.", style="Muted.TLabel", wraplength=820, justify="left").pack(anchor="w", pady=(6, 12))
+        ttk.Label(view, text="Higher composite scores indicate greater HNDL prioritisation.", style="Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w", pady=(6, 12))
         self.results_tree = self._make_tree(view, ("configuration", "ce", "mr", "dl", "composite"), {
             "configuration": "Configuration", "ce": "Cryptographic Exposure score", "mr": "Migration Readiness score", "dl": "Data Longevity score", "composite": "Composite R"
         }, height=5)
@@ -576,19 +435,19 @@ class App(tk.Tk):
         self.contributions_frame = ttk.Frame(view)
         self.contributions_frame.pack(fill="x")
         ttk.Label(view, text="Side-by-side comparison", style="Heading.TLabel").pack(anchor="w", pady=(16, 6))
-        self.comparison_note = ttk.Label(view, text="", style="Muted.TLabel", wraplength=820, justify="left")
+        self.comparison_note = ttk.Label(view, text="", style="Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left")
         self.comparison_note.pack(anchor="w", pady=(0, 6))
         self.comparison_tree = self._make_tree(view, ("configuration", "ce", "mr", "dl", "composite", "rank"), {
             "configuration": "Configuration", "ce": "Cryptographic Exposure", "mr": "Migration Readiness", "dl": "Data Longevity", "composite": "Composite R", "rank": "Rank / note"
         }, height=4)
-        ttk.Label(view, text="Comparison is based on identical AHP weights unless the matrix is changed. Hypothetical configurations do not establish real-world predictive validity.", style="Muted.TLabel", wraplength=820, justify="left").pack(anchor="w")
-        ttk.Label(view, text=LIMITATION_NOTICE, style="Warn.TLabel", wraplength=820, justify="left").pack(anchor="w", pady=(8, 0))
+        ttk.Label(view, text="Comparison is based on identical AHP weights unless the matrix is changed. Hypothetical configurations do not establish real-world predictive validity.", style="Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w")
+        ttk.Label(view, text=LIMITATION_NOTICE, style="Warn.TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w", pady=(8, 0))
 
     def _build_sensitivity(self, view: ttk.Frame) -> None:
         ttk.Label(view, text="Sensitivity analysis", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(view, text="Deterministic one-at-a-time (OAT) analysis. Baseline results remain visible for comparison. Sensitivity analysis evaluates dependence on assumptions; it does not validate the model.", style="Muted.TLabel", wraplength=820, justify="left").pack(anchor="w", pady=(6, 12))
+        ttk.Label(view, text="Deterministic one-at-a-time (OAT) analysis. Baseline results remain visible for comparison. Sensitivity analysis evaluates dependence on assumptions; it does not validate the model.", style="Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w", pady=(6, 12))
         ttk.Label(view, text="Judgement sensitivity", style="Heading.TLabel").pack(anchor="w")
-        ttk.Label(view, text="Each pairwise judgement is moved one Saaty step; its reciprocal follows.", style="TLabel", wraplength=820, justify="left").pack(anchor="w", pady=(0, 6))
+        ttk.Label(view, text="Each pairwise judgement is moved one Saaty step; its reciprocal follows.", style="TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w", pady=(0, 6))
         self.judgement_sensitivity_tree = self._make_tree(view, ("comparison", "change", "weights", "cr", "composites", "ranking", "margin", "tipping"), {
             "comparison": "Judgement", "change": "Change", "weights": "Weights (Cryptographic Exposure, Migration Readiness, Data Longevity)", "cr": "CR", "composites": "R per configuration", "ranking": "Ranking", "margin": "Margin", "tipping": "Ranking changed"
         }, height=7)
@@ -605,7 +464,7 @@ class App(tk.Tk):
             view,
             text="This system is the work of Nkeiruka Whenu, developed as part of the UoY MSc Independent Research Project.",
             style="Muted.TLabel",
-            wraplength=820,
+            wraplength=WRAP_DEFAULT,
             justify="left",
         ).pack(anchor="w", pady=(4, 10))
         sections = [
@@ -617,7 +476,7 @@ class App(tk.Tk):
         for title, body in sections:
             card = ttk.LabelFrame(view, text=title, style="Card.TLabelframe", padding=12)
             card.pack(fill="x", pady=6)
-            ttk.Label(card, text=body, style="Card.TLabel", wraplength=780, justify="left").pack(anchor="w")
+            ttk.Label(card, text=body, style="Card.TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w")
 
     def refresh(self) -> None:
         self.errors = []
@@ -721,8 +580,6 @@ class App(tk.Tk):
             ttk.Label(card, text=f"Composite HNDL risk score R = {result.composite:.{COMPOSITE_PRECISION}f} (continuous prioritisation index, 1-4 scale)", style="Card.Muted.TLabel").pack(anchor="w")
 
     def _update_dashboard(self, configuration_count: int, configurations: Sequence[Configuration]) -> None:
-        for item in self.dashboard_tree.get_children():
-            pass
         if self.ahp_result is None:
             self.dashboard_status.configure(text="AHP weighting unavailable. Review the pairwise comparisons to restore results.")
             self.dashboard_detail.configure(text="")
