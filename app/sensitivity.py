@@ -4,10 +4,7 @@ Judgement sensitivity (the method described in the research report) moves each
 pairwise judgement one Saaty step in each direction, with its reciprocal
 following, and re-derives the weights, CR, composite scores and ranking.
 Scoring sensitivity changes one dimension score by +/-1 while keeping the
-other scores and the AHP weights constant. Weight sensitivity changes one
-baseline weight by a relative percentage and renormalises the vector so all
-weights remain positive and sum to one; the perturbed vector is used only for
-sensitivity testing, not as a newly derived consistent AHP judgement.
+other scores and the AHP weights constant.
 """
 
 from __future__ import annotations
@@ -17,7 +14,6 @@ from typing import List, Optional, Sequence, Tuple
 
 from app import ahp
 from app.models import (
-    DEFAULT_WEIGHT_PERTURBATION,
     CR_THRESHOLD,
     DIMENSIONS,
     SAATY_SCALE,
@@ -25,7 +21,7 @@ from app.models import (
     SCORE_MIN,
     ConfigurationResult,
 )
-from app.scoring import composite_score, dimension_contributions
+from app.scoring import composite_score
 
 # (row, column) of the judgement a_ij, oriented as in the report's Table 11.
 JUDGEMENT_PAIRS: Tuple[Tuple[int, int], ...] = ((0, 1), (2, 0), (2, 1))
@@ -45,29 +41,6 @@ class ScoringSensitivityRow:
     @property
     def delta(self) -> float:
         return self.perturbed_composite - self.baseline_composite
-
-
-@dataclass(frozen=True)
-class WeightSensitivityRow:
-    """Result of a single weight perturbation after renormalisation."""
-
-    configuration_name: str
-    dimension: str
-    direction: str
-    baseline_weights: Tuple[float, float, float]
-    perturbed_weights: Tuple[float, float, float]
-    baseline_composite: float
-    perturbed_composite: float
-
-    @property
-    def delta(self) -> float:
-        return self.perturbed_composite - self.baseline_composite
-
-    @property
-    def relative_change_percent(self) -> float:
-        if self.baseline_composite == 0:
-            return 0.0
-        return (self.delta / self.baseline_composite) * 100.0
 
 
 @dataclass(frozen=True)
@@ -136,92 +109,6 @@ def scoring_sensitivity(
                 )
             )
     return rows
-
-
-def perturb_weight(
-    weights: Sequence[float], index: int, relative_change: float
-) -> Tuple[float, float, float]:
-    """Apply a relative change to one weight and renormalise the vector."""
-    baseline = _validate_weights(weights)
-    if not 0 <= index < len(baseline):
-        raise ValueError("Weight index is out of range.")
-    if relative_change <= -1.0:
-        raise ValueError("A relative decrease must be greater than -100%.")
-    perturbed = list(baseline)
-    perturbed[index] = baseline[index] * (1.0 + relative_change)
-    if perturbed[index] <= 0:
-        raise ValueError("Perturbed weights must remain positive.")
-    total = sum(perturbed)
-    normalised = tuple(value / total for value in perturbed)
-    if abs(sum(normalised) - 1.0) > 1e-9 or any(value <= 0 for value in normalised):
-        raise ValueError("Renormalised weights must be positive and sum to 1.")
-    return normalised  # type: ignore[return-value]
-
-
-def weight_sensitivity(
-    configuration_name: str,
-    scores: Sequence[int],
-    weights: Sequence[float],
-    perturbation: float = DEFAULT_WEIGHT_PERTURBATION,
-) -> List[WeightSensitivityRow]:
-    """Perturb each baseline weight up/down by a relative percentage."""
-    baseline_scores = _validate_scores(scores)
-    baseline_weights = _validate_weights(weights)
-    if perturbation <= 0 or perturbation >= 1:
-        raise ValueError("Perturbation must be a relative proportion between 0 and 1 (e.g. 0.10 for 10%).")
-    baseline = composite_score(baseline_weights, baseline_scores)
-    rows: List[WeightSensitivityRow] = []
-    for index, dimension in enumerate(DIMENSIONS):
-        for direction, relative_change in (("increase", perturbation), ("decrease", -perturbation)):
-            changed = perturb_weight(baseline_weights, index, relative_change)
-            rows.append(
-                WeightSensitivityRow(
-                    configuration_name=configuration_name,
-                    dimension=dimension,
-                    direction=direction,
-                    baseline_weights=baseline_weights,
-                    perturbed_weights=changed,
-                    baseline_composite=baseline,
-                    perturbed_composite=composite_score(changed, baseline_scores),
-                )
-            )
-    return rows
-
-
-def largest_score_effect(rows: Sequence[ScoringSensitivityRow]) -> str:
-    """Summarise which score perturbation produced the largest absolute change."""
-    if not rows:
-        return "No scoring sensitivity rows were generated."
-    row = max(rows, key=lambda item: abs(item.delta))
-    return (
-        f"{row.configuration_name} / {row.dimension}: score {row.original_score} -> "
-        f"{row.perturbed_score} changed the composite by {row.delta:+.3f}."
-    )
-
-
-def largest_weight_effect(rows: Sequence[WeightSensitivityRow]) -> str:
-    """Summarise which weight perturbation produced the largest absolute change."""
-    if not rows:
-        return "No weight sensitivity rows were generated."
-    row = max(rows, key=lambda item: abs(item.delta))
-    return (
-        f"{row.configuration_name} / {row.dimension} ({row.direction} {DEFAULT_WEIGHT_PERTURBATION:.0%} default): "
-        f"composite changed by {row.delta:+.3f} ({row.relative_change_percent:+.2f}%)."
-    )
-
-
-def ranking_changed(
-    baseline: Sequence[ConfigurationResult], perturbed_weights: Sequence[float]
-) -> bool:
-    """Check whether a perturbed weight vector changes configuration ordering."""
-    if len(baseline) < 2:
-        return False
-    baseline_order = [item.configuration_name for item in sorted(baseline, key=lambda item: item.composite, reverse=True)]
-    perturbed = []
-    for item in baseline:
-        perturbed.append((item.configuration_name, composite_score(perturbed_weights, item.scores)))
-    perturbed_order = [name for name, _ in sorted(perturbed, key=lambda item: item[1], reverse=True)]
-    return baseline_order != perturbed_order
 
 
 def _ranking(composites: Sequence[Tuple[str, float]]) -> Tuple[str, ...]:

@@ -157,10 +157,6 @@ analysis.
   reverses it is reported as a tipping point.
 - **Scoring sensitivity:** each dimension score is increased or decreased by 1
   where the 1-4 bounds permit, while other scores and weights remain fixed.
-- **Supplementary weight sensitivity (not in the report):** one baseline weight is increased or decreased by a
-  configurable relative percentage (default 10%), the weight vector is
-  renormalised to remain positive and sum to one, and the composite score is
-  recalculated.
 
 The analysis reports baseline and perturbed scores, deltas, and whether the
 relative ranking of configurations changes. Sensitivity analysis evaluates

@@ -65,14 +65,16 @@ DEFAULT_MATRIX: Tuple[Tuple[float, ...], ...] = (
 RANDOM_CONSISTENCY_INDEX: Dict[int, float] = {3: 0.58}
 CR_THRESHOLD = 0.10
 
-DEFAULT_WEIGHT_PERTURBATION = 0.10
 COMPOSITE_PRECISION = 3
 
 HELP_CE = (
     "Estimate the proportion of in-scope EHR data whose confidentiality depends on "
-    "RSA- or ECC-based key establishment or key management. Data protected by PQC or "
-    "hybrid key establishment (e.g. ML-KEM) should be counted as protected for this "
-    "model. A higher percentage indicates greater exposure to future quantum decryption."
+    "RSA- or ECC-based key establishment or key management."
+)
+DETAIL_CE = (
+    "Data protected by PQC or hybrid key establishment (e.g. ML-KEM) should be counted "
+    "as protected for this model. A higher percentage indicates greater exposure to "
+    "future quantum decryption."
 )
 NOTE_CE = (
     "Cryptographic exposure concerns the cryptographic mechanisms protecting the data, "

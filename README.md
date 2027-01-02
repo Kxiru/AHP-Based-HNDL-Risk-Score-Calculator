@@ -50,8 +50,6 @@ application's Methodology / About view.
 - Deterministic OAT judgement sensitivity (each pairwise judgement moved one
   Saaty step; weights, CR, scores, ranking and tipping points reported).
 - Deterministic one-at-a-time (OAT) scoring sensitivity (+/-1 per dimension).
-- Supplementary OAT weight sensitivity (relative perturbation, renormalised
-  weights, configurable percentage; default 10%).
 - Input validation with user-friendly error messages and completeness status.
 
 ## Methodology overview
