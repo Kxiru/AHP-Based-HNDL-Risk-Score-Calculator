@@ -19,6 +19,8 @@ DIMENSION_NAMES: Dict[str, str] = {
     "DL": "Data Longevity",
 }
 
+DIMENSION_LEGEND = "CE = Cryptographic Exposure, MR = Migration Readiness, DL = Data Longevity"
+
 SCORE_MIN = 1
 SCORE_MAX = 4
 
@@ -66,6 +68,9 @@ RANDOM_CONSISTENCY_INDEX: Dict[int, float] = {3: 0.58}
 CR_THRESHOLD = 0.10
 
 COMPOSITE_PRECISION = 3
+
+# Composite scores closer than this are treated as tied when ranking.
+TIE_TOLERANCE = 1e-9
 
 HELP_CE = (
     "Estimate the proportion of in-scope EHR data whose confidentiality depends on "
@@ -177,8 +182,13 @@ class ConfigurationResult:
     composite: float
 
 
-def default_configurations() -> Tuple[Configuration, Configuration]:
-    """Return the two illustrative hypothetical configurations."""
+def default_configurations() -> Tuple[Configuration, ...]:
+    """Return the illustrative hypothetical configurations.
+
+    A and B are extreme-case sanity checks (A dominates B on every dimension).
+    C and D are trade-off cases: neither dominates the other, so their ranking
+    depends on the weights and is sensitive to score changes.
+    """
     return (
         Configuration(
             name="Configuration A: Legacy cloud-EHR deployment",
@@ -191,5 +201,17 @@ def default_configurations() -> Tuple[Configuration, Configuration]:
             ce_percent=20.0,
             mr_stage=1,
             dl_years=15.0,
+        ),
+        Configuration(
+            name="Configuration C: High exposure, high readiness",
+            ce_percent=90.0,
+            mr_stage=1,
+            dl_years=15.0,
+        ),
+        Configuration(
+            name="Configuration D: Low exposure, no migration plan",
+            ce_percent=30.0,
+            mr_stage=4,
+            dl_years=25.0,
         ),
     )

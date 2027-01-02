@@ -6,6 +6,7 @@ with a default value.
 
 from __future__ import annotations
 
+import math
 from typing import Optional
 
 from app.models import (
@@ -32,9 +33,12 @@ def require_text(value: str, label: str) -> str:
 def parse_number(text: str, label: str) -> float:
     """Parse a decimal number from a text entry."""
     try:
-        return float(text.strip())
+        value = float(text.strip())
     except (ValueError, AttributeError) as exc:
         raise InputError(f"{label} must be a number.") from exc
+    if not math.isfinite(value):
+        raise InputError(f"{label} must be a finite number.")
+    return value
 
 
 def parse_ce(text: str) -> float:

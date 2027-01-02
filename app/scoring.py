@@ -7,6 +7,7 @@ weights that sum to one, so it also lies between 1 and 4.
 
 from __future__ import annotations
 
+import math
 from typing import Optional, Sequence, Tuple, Union
 
 from app.models import (
@@ -29,6 +30,8 @@ ScoresLike = Union[DimensionScores, Sequence[int]]
 
 def score_ce_percent(percent: float) -> int:
     """Map the RSA/ECC-dependent share (0-100) to a 1-4 exposure score."""
+    if not math.isfinite(percent):
+        raise ValueError(f"Cryptographic Exposure percentage must be a finite number; got {percent}.")
     if percent < CE_MIN_PERCENT or percent > CE_MAX_PERCENT:
         raise ValueError(f"Cryptographic Exposure percentage must be between 0 and 100; got {percent}.")
     for score, threshold in enumerate(CE_THRESHOLDS, start=SCORE_MIN):
@@ -51,6 +54,11 @@ def score_dl_years(years: Optional[float], indefinite: bool = False) -> int:
         return SCORE_MAX
     if years is None:
         raise ValueError("A confidentiality lifetime or an indefinite requirement is required.")
+    if not math.isfinite(years):
+        raise ValueError(
+            f"Confidentiality lifetime must be a finite number of years; got {years}. "
+            "Use the indefinite option for an unbounded lifetime."
+        )
     if years < DL_MIN_YEARS:
         raise ValueError(f"Confidentiality lifetime cannot be negative; got {years}.")
     for score, threshold in enumerate(DL_THRESHOLDS, start=SCORE_MIN):

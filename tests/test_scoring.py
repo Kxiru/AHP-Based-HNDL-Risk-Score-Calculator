@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 
 from app import ahp, scoring
-from app.models import Configuration
+from app.models import Configuration, default_configurations
 
 
 class ScoringTests(unittest.TestCase):
@@ -30,6 +30,15 @@ class ScoringTests(unittest.TestCase):
             with self.subTest(value=value):
                 with self.assertRaises(ValueError):
                     scoring.score_ce_percent(value)
+
+    def test_non_finite_values_rejected(self) -> None:
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    scoring.score_ce_percent(value)
+                with self.assertRaises(ValueError):
+                    scoring.score_dl_years(value)
+        self.assertEqual(scoring.score_dl_years(float("inf"), indefinite=True), 4)
 
     def test_mr_categories(self) -> None:
         cases = {1: 1, 2: 2, 3: 3, 4: 4}
@@ -100,6 +109,25 @@ class ScoringTests(unittest.TestCase):
         result = scoring.evaluate_configuration(config, ahp_result)
         self.assertAlmostEqual(sum(result.contributions), result.composite, places=9)
         self.assertAlmostEqual(result.composite, 1.5714285714285714, places=9)
+
+    def test_default_configurations_and_ranking(self) -> None:
+        weights = ahp.consistency(ahp.default_matrix())
+        configs = default_configurations()
+        self.assertEqual(len(configs), 4)
+        results = {c.name[len("Configuration "):][0]: scoring.evaluate_configuration(c, weights) for c in configs}
+        self.assertEqual({k: v.scores.as_tuple() for k, v in results.items()},
+                         {"A": (4, 4, 4), "B": (1, 1, 2), "C": (4, 1, 2), "D": (2, 4, 3)})
+        expected = {"A": 4.000, "D": 2.857, "C": 2.429, "B": 1.571}
+        for key, value in expected.items():
+            self.assertAlmostEqual(results[key].composite, value, places=3)
+        ranking = sorted(results, key=lambda k: results[k].composite, reverse=True)
+        self.assertEqual(ranking, ["A", "D", "C", "B"])
+
+    def test_trade_off_defaults_are_non_dominated(self) -> None:
+        by_letter = {c.name[len("Configuration ")]: scoring.score_configuration(c).as_tuple() for c in default_configurations()}
+        c, d = by_letter["C"], by_letter["D"]
+        self.assertFalse(all(x >= y for x, y in zip(c, d)))
+        self.assertFalse(all(y >= x for x, y in zip(c, d)))
 
 
 if __name__ == "__main__":

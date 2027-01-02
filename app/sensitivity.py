@@ -3,8 +3,14 @@
 Judgement sensitivity (the method described in the research report) moves each
 pairwise judgement one Saaty step in each direction, with its reciprocal
 following, and re-derives the weights, CR, composite scores and ranking.
-Scoring sensitivity changes one dimension score by +/-1 while keeping the
-other scores and the AHP weights constant.
+Scoring sensitivity changes one dimension score of one configuration by +/-1
+while keeping all other scores and the AHP weights constant, then re-ranks every
+configuration.
+
+Tie rule: composites within ``TIE_TOLERANCE`` are treated as equal and shown as
+tied ("A = B"). A ranking counts as changed (a tipping point) only when two
+configurations that were strictly ordered at baseline are strictly reversed
+afterwards; moving between tied and ordered states is not a tipping point.
 """
 
 from __future__ import annotations
@@ -19,6 +25,7 @@ from app.models import (
     SAATY_SCALE,
     SCORE_MAX,
     SCORE_MIN,
+    TIE_TOLERANCE,
     ConfigurationResult,
 )
 from app.scoring import composite_score
@@ -37,6 +44,10 @@ class ScoringSensitivityRow:
     perturbed_score: int
     baseline_composite: float
     perturbed_composite: float
+    baseline_ranking: Tuple[str, ...]
+    new_ranking: Tuple[str, ...]
+    margin: Optional[float]
+    ranking_changed: bool
 
     @property
     def delta(self) -> float:
@@ -62,36 +73,75 @@ class JudgementSensitivityRow:
         return self.cr <= CR_THRESHOLD
 
 
+Composites = Sequence[Tuple[str, float]]
+
+
+def _rank_entries(composites: Composites) -> Tuple[str, ...]:
+    """Rank names by descending composite; tied names are joined as "A = B"."""
+    order = sorted(range(len(composites)), key=lambda index: -composites[index][1])
+    groups: List[List[int]] = []
+    for index in order:
+        if groups and composites[groups[-1][-1]][1] - composites[index][1] <= TIE_TOLERANCE:
+            groups[-1].append(index)
+        else:
+            groups.append([index])
+    return tuple(" = ".join(composites[index][0] for index in sorted(group)) for group in groups)
+
+
+def _ranking_reversed(baseline: Composites, changed: Composites) -> bool:
+    """True if any pair strictly ordered at baseline is strictly reversed."""
+    for first in range(len(baseline)):
+        for second in range(first + 1, len(baseline)):
+            before = baseline[first][1] - baseline[second][1]
+            after = changed[first][1] - changed[second][1]
+            if (before > TIE_TOLERANCE and after < -TIE_TOLERANCE) or (
+                before < -TIE_TOLERANCE and after > TIE_TOLERANCE
+            ):
+                return True
+    return False
+
+
+def _margin(composites: Composites) -> Optional[float]:
+    """Gap between the two highest composites, or None with fewer than two."""
+    values = sorted((value for _, value in composites), reverse=True)
+    return values[0] - values[1] if len(values) >= 2 else None
+
+
 def scoring_sensitivity(
-    configuration_name: str, scores: Sequence[int], weights: Sequence[float]
+    baseline: Sequence[ConfigurationResult], weights: Sequence[float]
 ) -> List[ScoringSensitivityRow]:
-    """Perturb each dimension score by +/-1 where the 1-4 bounds permit."""
-    baseline_scores = tuple(scores)
-    baseline_weights = tuple(weights)
-    baseline = composite_score(baseline_weights, baseline_scores)
+    """Perturb each dimension score of each configuration by +/-1 (within 1-4)."""
+    baseline_composites = tuple(
+        (item.configuration_name, composite_score(weights, item.scores)) for item in baseline
+    )
+    baseline_ranking = _rank_entries(baseline_composites)
     rows: List[ScoringSensitivityRow] = []
-    for index, dimension in enumerate(DIMENSIONS):
-        original = baseline_scores[index]
-        for perturbed in (original - 1, original + 1):
-            if not SCORE_MIN <= perturbed <= SCORE_MAX:
-                continue
-            changed = list(baseline_scores)
-            changed[index] = perturbed
-            rows.append(
-                ScoringSensitivityRow(
-                    configuration_name=configuration_name,
-                    dimension=dimension,
-                    original_score=original,
-                    perturbed_score=perturbed,
-                    baseline_composite=baseline,
-                    perturbed_composite=composite_score(baseline_weights, changed),
+    for position, item in enumerate(baseline):
+        original_scores = item.scores.as_tuple()
+        for index, dimension in enumerate(DIMENSIONS):
+            original = original_scores[index]
+            for perturbed in (original - 1, original + 1):
+                if not SCORE_MIN <= perturbed <= SCORE_MAX:
+                    continue
+                changed_scores = list(original_scores)
+                changed_scores[index] = perturbed
+                composites = list(baseline_composites)
+                composites[position] = (item.configuration_name, composite_score(weights, changed_scores))
+                rows.append(
+                    ScoringSensitivityRow(
+                        configuration_name=item.configuration_name,
+                        dimension=dimension,
+                        original_score=original,
+                        perturbed_score=perturbed,
+                        baseline_composite=baseline_composites[position][1],
+                        perturbed_composite=composites[position][1],
+                        baseline_ranking=baseline_ranking,
+                        new_ranking=_rank_entries(composites),
+                        margin=_margin(composites),
+                        ranking_changed=_ranking_reversed(baseline_composites, composites),
+                    )
                 )
-            )
     return rows
-
-
-def _ranking(composites: Sequence[Tuple[str, float]]) -> Tuple[str, ...]:
-    return tuple(name for name, _ in sorted(composites, key=lambda item: item[1], reverse=True))
 
 
 def judgement_sensitivity(
@@ -105,7 +155,7 @@ def judgement_sensitivity(
     """
     ahp.validate_matrix(matrix)
     scale = [float(value) for value in SAATY_SCALE]
-    baseline_ranking = _ranking([(item.configuration_name, item.composite) for item in baseline])
+    baseline_composites = tuple((item.configuration_name, item.composite) for item in baseline)
     rows: List[JudgementSensitivityRow] = []
     for row, column in JUDGEMENT_PAIRS:
         original = float(matrix[row][column])
@@ -121,7 +171,6 @@ def judgement_sensitivity(
                 (item.configuration_name, composite_score(result.weights, item.scores))
                 for item in baseline
             )
-            ordered = sorted((value for _, value in composites), reverse=True)
             rows.append(
                 JudgementSensitivityRow(
                     comparison=f"{DIMENSIONS[row]} vs {DIMENSIONS[column]}",
@@ -130,9 +179,9 @@ def judgement_sensitivity(
                     weights=result.weights,
                     cr=result.cr,
                     composites=composites,
-                    ranking=_ranking(composites),
-                    margin=ordered[0] - ordered[1] if len(ordered) >= 2 else None,
-                    ranking_changed=len(baseline) >= 2 and _ranking(composites) != baseline_ranking,
+                    ranking=_rank_entries(composites),
+                    margin=_margin(composites),
+                    ranking_changed=_ranking_reversed(baseline_composites, composites),
                 )
             )
     return rows
