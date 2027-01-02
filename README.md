@@ -8,7 +8,7 @@ Record (EHR) configurations.
 ## Research context
 
 - **Research project:** *A Computational Model for Evaluating Harvest-Now Decrypt-Later (HNDL) Risk in Cloud-based EHR Systems Using AHP-Weighted Risk Scoring*
-- **Researcher:** Nkeiruka Nosakhare Whenu
+- **Researcher:** Nkeiruka Whenu
 - **Module:** COM00151M
 - **Supervisor:** Piyush Dhawankar
 - **Institution:** University of York, MSc Computer Science with Cyber Security Independent Research Project
@@ -93,6 +93,38 @@ application's Methodology / About view.
   available) are shown on the Methodology / About page and written into
   exports.
 - Input validation with user-friendly error messages and completeness status.
+
+## Command-line interface
+
+`main.py` opens the GUI when run with no arguments. With a subcommand it runs
+the command-line interface instead (no display or Tk needed). Both use the same
+analysis pipeline (`app/pipeline.py`), so results are identical.
+
+```bash
+python3 main.py analyse                                   # weights, CR, ranking (built-in defaults)
+python3 main.py analyse --config-file configs/example.json
+python3 main.py sensitivity --config-file my.json         # perturbations, tipping points, sweep summary
+python3 main.py export --config-file my.json -o out.csv   # CSV; use out.txt or --format txt for text
+python3 main.py interactive                               # prompt-driven menu
+python3 main.py version
+```
+
+A configuration file is JSON. `judgements` is optional (unlisted judgements keep
+their defaults) and takes Saaty values such as `3` or `"1/3"`. `mr` is the
+stage 1-4 and `dl` is years or `"indefinite"`:
+
+```json
+{
+  "judgements": {"CE vs MR": 3},
+  "configurations": [
+    {"name": "Configuration A: Example", "ce": 85, "mr": 4, "dl": "indefinite"}
+  ]
+}
+```
+
+`configs/example.json` holds the four default configurations and judgements.
+Invalid or incomplete input is reported on standard error, naming each problem,
+and the command exits with status 2. Nothing is exported in that case.
 
 ## Methodology overview
 
@@ -213,9 +245,13 @@ AHP-Based-HNDL-Risk-Score-Calculator/
 │   ├── validation.py       # User-facing input parsing and checks
 │   ├── sensitivity.py      # OAT judgement and scoring sensitivity analysis
 │   ├── export.py           # CSV / text report builders (no Tk)
+│   ├── pipeline.py         # Shared analysis pipeline for GUI and CLI (no Tk)
+│   ├── cli.py              # Command-line interface (no Tk)
 │   ├── theme.py            # Colour palette and fonts
 │   ├── widgets.py          # Scrollable frame, tooltips, table hover text
 │   └── gui.py              # Tkinter/ttk interface and presentation
+├── configs/
+│   └── example.json        # Example CLI input (default configurations)
 ├── tests/
 │   └── test_*.py           # Unit tests (python3 -m unittest discover -s tests)
 ├── docs/

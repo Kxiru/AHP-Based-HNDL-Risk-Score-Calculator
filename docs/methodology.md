@@ -211,6 +211,11 @@ inputs, scores, contributions, composite and rank, both sensitivity tables, and
 the limitation notice. Export is refused if any input is invalid or incomplete.
 The version is also shown on the Methodology / About page.
 
+The command-line interface (`main.py analyse`, `sensitivity`, `export`,
+`interactive`, `version`) runs the same analysis pipeline as the GUI, so scores,
+weights, sensitivity tables and exports are identical; only the presentation
+differs.
+
 ## Limitations
 
 - The model is semi-quantitative.
