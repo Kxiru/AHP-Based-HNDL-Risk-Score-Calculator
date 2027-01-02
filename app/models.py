@@ -132,6 +132,11 @@ NOTE_DL = (
     "record may be retained for a different period from the length of time for which its "
     "disclosure would remain harmful."
 )
+SWEEP_NOTE = (
+    "Each judgement is varied alone with the other two held fixed, so CR rises as it moves away "
+    "from its baseline; this is not a test of every consistent matrix."
+)
+
 MARGIN_HELP = (
     "Margin: the smallest gap between any two adjacent ranks in the new ranking "
     "(tied configurations share a rank). A small margin means the ranking is close "

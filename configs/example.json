@@ -1,0 +1,13 @@
+{
+  "judgements": {
+    "CE vs MR": 2,
+    "DL vs CE": 2,
+    "DL vs MR": 4
+  },
+  "configurations": [
+    {"name": "Configuration A: Legacy cloud-EHR deployment", "ce": 85, "mr": 4, "dl": "indefinite"},
+    {"name": "Configuration B: PQC-ready cloud-EHR deployment", "ce": 20, "mr": 1, "dl": 15},
+    {"name": "Configuration C: High exposure, high readiness", "ce": 90, "mr": 1, "dl": 15},
+    {"name": "Configuration D: Low exposure, no migration plan", "ce": 30, "mr": 4, "dl": 25}
+  ]
+}

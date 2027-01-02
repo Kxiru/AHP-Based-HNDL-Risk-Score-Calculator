@@ -11,7 +11,7 @@ from datetime import datetime
 from tkinter import filedialog, font as tkfont, messagebox, ttk
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from app import ahp, export, scoring, sensitivity, validation, version_string
+from app import ahp, export, pipeline, scoring, sensitivity, validation, version_string
 from app.models import (
     COMPOSITE_PRECISION,
     CR_THRESHOLD,
@@ -33,6 +33,7 @@ from app.models import (
     SAATY_SCALE,
     SCORE_PERTURBATION_TEXT,
     SENSITIVITY_NOTE,
+    SWEEP_NOTE,
     TIPPING_POINT_TEXT,
     WARNING_MR,
     AhpResult,
@@ -46,10 +47,6 @@ from app.theme import ACCENT, BG, ERROR, HEADING_FONT, MUTED, PANEL, PANEL_ALT, 
 from app.widgets import ScrollableFrame, Tooltip, TreeHover
 
 APP_TITLE = "AHP-Based HNDL Risk Score Calculator"
-SWEEP_NOTE = (
-    "Each judgement is varied alone with the other two held fixed, so CR rises as it moves away "
-    "from its baseline; this is not a test of every consistent matrix."
-)
 APP_SUBTITLE = "MSc Independent Research Project | University of York"
 
 WRAP_DEFAULT = 800  # initial wrap; labels at 700+ are then resized to the window
@@ -64,10 +61,6 @@ NAV_ITEMS: Tuple[Tuple[str, str], ...] = (
     ("Sensitivity Analysis", "sensitivity"),
     ("Methodology / About", "methodology"),
 )
-
-def judgement_label(row: sensitivity.JudgementSensitivityRow) -> str:
-    """Abbreviation-first label such as "CE vs MR: 2 -> 1"."""
-    return f"{row.comparison}: {ahp.saaty_label(row.original_value)} -> {ahp.saaty_label(row.perturbed_value)}"
 
 
 class App(tk.Tk):
@@ -84,6 +77,7 @@ class App(tk.Tk):
         self.ahp_result: Optional[AhpResult] = None
         self.results: List[ConfigurationResult] = []
         self.errors: List[str] = []
+        self.evaluation = pipeline.Evaluation(None, (), ())
         self.configurations: List[Configuration] = []
         self.config_rows: List[Dict[str, Any]] = []
         self.matrix_comboboxes: Dict[Tuple[int, int], ttk.Combobox] = {}
@@ -515,14 +509,7 @@ class App(tk.Tk):
 
     def export_problems(self) -> List[str]:
         """Return reasons the current state cannot be exported (empty if it can)."""
-        problems = list(dict.fromkeys(self.errors))
-        if self.ahp_result is None and not any(message.startswith("AHP weighting") for message in problems):
-            problems.append("AHP weighting is unavailable")
-        if not self.config_rows:
-            problems.append("No configurations have been entered")
-        elif not problems and len(self.results) != len(self.config_rows):
-            problems.append("One or more configurations are incomplete")
-        return problems
+        return pipeline.export_problems(self.evaluation, len(self.config_rows))
 
     def export_results(self) -> None:
         problems = self.export_problems()
@@ -539,17 +526,7 @@ class App(tk.Tk):
         )
         if not path:
             return
-        data = export.ReportData(
-            matrix=self.matrix,
-            ahp_result=self.ahp_result,
-            configurations=self.configurations,
-            results=self.results,
-            judgement_rows=sensitivity.judgement_sensitivity(self.matrix, self.results),
-            score_rows=sensitivity.scoring_sensitivity(self.results, self.ahp_result.weights),
-            sweep_rows=sensitivity.judgement_sweep(self.matrix, self.results),
-            version=version_string(),
-            timestamp=stamp,
-        )
+        data = pipeline.report_data(self.matrix, self.evaluation, self.configurations, stamp)
         text = export.build_text_report(data) if path.lower().endswith(".txt") else export.build_csv(data)
         try:
             with open(path, "w", encoding="utf-8", newline="") as handle:
@@ -560,13 +537,7 @@ class App(tk.Tk):
         messagebox.showinfo("Export complete", f"Results exported to {path}")
 
     def refresh(self) -> None:
-        self.errors = []
-        try:
-            self.ahp_result = ahp.consistency(self.matrix)
-        except (ahp.AhpError, ValueError) as exc:
-            self.ahp_result = None
-            self.errors.append(f"AHP weighting: {exc}")
-
+        input_errors: List[str] = []
         configurations: List[Configuration] = []
         for row in self.config_rows:
             name = str(row["name"].get()).strip() or "Unnamed configuration"
@@ -574,7 +545,7 @@ class App(tk.Tk):
                 configuration = validation.build_configuration(name, str(row["ce"].get()), str(row["mr"].get()), str(row["dl"].get()), bool(row["indefinite"].get()))
             except validation.InputError as exc:
                 row["status"].configure(text=f"Invalid/incomplete: {exc}")
-                self.errors.append(f"{name}: {exc}")
+                input_errors.append(f"{name}: {exc}")
                 row["ce_score"].configure(text="")
                 row["mr_score"].configure(text="")
                 row["dl_score"].configure(text="")
@@ -586,14 +557,10 @@ class App(tk.Tk):
             row["dl_score"].configure(text=f"score {scoring.score_dl_years(configuration.dl_years, configuration.dl_indefinite)}")
             row["dl_entry"].configure(state="disabled" if configuration.dl_indefinite else "normal")
 
-        self.results = []
-        if self.ahp_result is not None:
-            for configuration in configurations:
-                try:
-                    self.results.append(scoring.evaluate_configuration(configuration, self.ahp_result))
-                except ValueError as exc:
-                    self.errors.append(f"{configuration.name}: {exc}")
-
+        self.evaluation = pipeline.evaluate(self.matrix, configurations, input_errors)
+        self.ahp_result = self.evaluation.ahp_result
+        self.results = list(self.evaluation.results)
+        self.errors = list(self.evaluation.errors)
         self.configurations = configurations
         self._update_matrix_view()
         self._update_results_view()
@@ -726,7 +693,7 @@ class App(tk.Tk):
         judgement_rows = sensitivity.judgement_sensitivity(self.matrix, self.results)
         for row in judgement_rows:
             iid = judgement_tree.insert("", "end", values=(
-                judgement_label(row),
+                pipeline.judgement_label(row),
                 *(f"{value:.3f}" for value in row.weights),
                 f"{row.cr:.3f}",
                 *(f"{value:.3f}" for _, value in row.composites),
@@ -736,7 +703,7 @@ class App(tk.Tk):
             ))
             judgement_tree.hover.cell_help[(iid, "ranking")] = " > ".join(row.ranking)
         judgement_tipping = [
-            judgement_label(row)
+            pipeline.judgement_label(row)
             for row in judgement_rows if row.ranking_changed
         ]
         score_tipping = [
@@ -752,19 +719,8 @@ class App(tk.Tk):
     def _update_sweep(self) -> None:
         for item in self.sweep_tree.get_children():
             self.sweep_tree.delete(item)
-        rows = sensitivity.judgement_sweep(self.matrix, self.results)
-        label = ahp.saaty_label
-
-        def reversal(row: Optional[sensitivity.SweepRow]) -> str:
-            return "None" if row is None else f"{label(row.value)} (CR {row.cr:.3f})"
-
-        for summary in sensitivity.sweep_summary(self.matrix, rows):
-            self.sweep_tree.insert("", "end", values=(
-                summary.comparison, label(summary.baseline_value),
-                f"{label(summary.holds_from)} to {label(summary.holds_to)}",
-                reversal(summary.reversal_down), reversal(summary.reversal_up),
-                "Yes" if summary.reversal_within_cr_limit else "No",
-            ))
+        for values in pipeline.sweep_summary_table(self.matrix, self.results):
+            self.sweep_tree.insert("", "end", values=values)
 
     def _update_banner(self) -> None:
         if self.errors:
