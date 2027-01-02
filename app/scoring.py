@@ -31,9 +31,9 @@ ScoresLike = Union[DimensionScores, Sequence[int]]
 def score_ce_percent(percent: float) -> int:
     """Map the RSA/ECC-dependent share (0-100) to a 1-4 exposure score."""
     if not math.isfinite(percent):
-        raise ValueError(f"Cryptographic Exposure percentage must be a finite number; got {percent}.")
+        raise ValueError(f"Cryptographic exposure percentage must be a finite number; got {percent}.")
     if percent < CE_MIN_PERCENT or percent > CE_MAX_PERCENT:
-        raise ValueError(f"Cryptographic Exposure percentage must be between 0 and 100; got {percent}.")
+        raise ValueError(f"Cryptographic exposure percentage must be between 0 and 100; got {percent}.")
     for score, threshold in enumerate(CE_THRESHOLDS, start=SCORE_MIN):
         if percent <= threshold:
             return score
@@ -44,7 +44,7 @@ def score_mr_stage(stage: int) -> int:
     """Return the risk score for a documented migration planning stage."""
     allowed = tuple(value for value, _ in MR_STAGES)
     if stage not in allowed:
-        raise ValueError(f"Migration Readiness stage must be one of {allowed}; got {stage}.")
+        raise ValueError(f"Migration readiness stage must be one of {allowed}; got {stage}.")
     return stage
 
 

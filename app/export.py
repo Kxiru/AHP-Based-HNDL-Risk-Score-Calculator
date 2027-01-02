@@ -12,7 +12,11 @@ from app import ahp
 from app.models import (
     COMPOSITE_PRECISION,
     DIMENSIONS,
+    JUDGEMENT_LABEL_NOTE,
     LIMITATION_NOTICE,
+    MARGIN_HELP,
+    SENSITIVITY_NOTE,
+    TIPPING_POINT_TEXT,
     TIE_TOLERANCE,
     AhpResult,
     Configuration,
@@ -72,6 +76,10 @@ def _sections(data: ReportData) -> List[Table]:
         ["Timestamp", data.timestamp.isoformat(timespec="seconds")],
         ["App version", data.version],
         ["Note", LIMITATION_NOTICE],
+        ["Judgement labels", JUDGEMENT_LABEL_NOTE],
+        ["Tipping point", TIPPING_POINT_TEXT],
+        ["Margin", MARGIN_HELP],
+        ["Analysis scope", SENSITIVITY_NOTE],
     ]
     matrix_table = [["", *DIMENSIONS]]
     for dimension, values in zip(DIMENSIONS, matrix):
@@ -87,7 +95,7 @@ def _sections(data: ReportData) -> List[Table]:
         [
             "Configuration", "CE raw (%)", "MR raw (stage)", "DL raw (years)",
             "CE score", "MR score", "DL score",
-            "CE contribution", "MR contribution", "DL contribution", "Composite R", "Rank",
+            "CE contribution", "MR contribution", "DL contribution", "Composite score R", "Rank",
         ]
     ]
     for item in results:

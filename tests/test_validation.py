@@ -49,7 +49,7 @@ class ConfigurationInputTests(unittest.TestCase):
         self.assertIsNone(config.dl_years)
 
     def test_unknown_mr_label_rejected(self) -> None:
-        with self.assertRaisesRegex(validation.InputError, "Migration Readiness"):
+        with self.assertRaisesRegex(validation.InputError, "Migration readiness"):
             validation.build_configuration("A", "50", "Not a stage", "10", False)
 
     def test_build_configuration_happy_path(self) -> None:

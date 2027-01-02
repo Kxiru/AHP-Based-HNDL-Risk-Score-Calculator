@@ -17,20 +17,34 @@ HNDL describes an adversary harvesting encrypted data now and decrypting it
 later when a cryptographically relevant quantum computer (CRQC) becomes
 available. This application assesses three retained dimensions:
 
-1. **Cryptographic Exposure (CE)** - reliance on RSA/ECC-based key establishment.
-2. **Migration Readiness (MR)** - organisational PQC migration planning stage.
-3. **Data Longevity (DL)** - required confidentiality lifetime of the records.
+1. **Cryptographic exposure (CE)** - reliance on RSA/ECC-based key establishment.
+2. **Migration readiness (MR)** - organisational PQC migration planning stage, a proxy for migration planning readiness.
+3. **Data longevity (DL)** - required confidentiality lifetime of the records.
 
 Each dimension is scored on an anchored ordinal scale from 1 to 4, with a
 higher score always indicating greater HNDL risk. No additional dimensions are
 included in the composite score.
+
+Scoring anchors (as implemented):
+
+| Score | CE (RSA/ECC-dependent share) | MR (migration planning stage) | DL (required confidentiality lifetime) |
+|---:|---|---|---|
+| 1 | CE <= 25% | Approved roadmap with dated milestones and assigned owners, and pilots or testing under way | DL <= 10 years |
+| 2 | 25% < CE <= 50% | Approved roadmap with dated milestones and assigned owners, but no pilots or testing yet | 10 < DL <= 20 years |
+| 3 | 50% < CE <= 75% | Informal or draft plans only, without dated milestones or assigned owners | 20 < DL <= 30 years |
+| 4 | CE > 75% | No documented migration plan | DL > 30 years, or indefinite |
+
+Judgement labels ("CE vs MR", "DL vs CE", "DL vs MR") give a_ij: the comparison
+of the row dimension over the column dimension.
 
 This is an academic research artefact, not a commercial cybersecurity product
 or a validated real-world risk assessment instrument.
 
 ## Intended use and limitations
 
-The composite score is a continuous, semi-quantitative prioritisation index.
+The composite score R is a relative prioritisation index for comparing
+configurations, not an absolute measure of risk or a probability; it is
+semi-quantitative.
 It is **not** a probability of attack or breach, **not** a prediction of when a
 CRQC will become available, and **not** an absolute measure of real-world risk.
 The configurations supplied with the application are hypothetical
@@ -48,14 +62,24 @@ application's Methodology / About view.
 - Priority weights from the normalised principal eigenvector (power iteration).
 - Maximum eigenvalue, Consistency Index (CI), Random Consistency Index (RI)
   and Consistency Ratio (CR) with a CR <= 0.10 acceptance check.
-- Weighted composite HNDL risk score with per-dimension contributions.
+- Weighted composite score R with per-dimension contributions.
 - Side-by-side configuration comparison with score difference and ranking.
-- Deterministic OAT judgement sensitivity (each pairwise judgement moved one
+- Deterministic OAT judgement perturbation (each pairwise judgement moved one
   Saaty step; weights, CR, scores, ranking and tipping points reported).
-- Deterministic one-at-a-time (OAT) scoring sensitivity: each +/-1 change to
-  one configuration's dimension score (within 1-4) re-ranks all configurations
+- Deterministic one-at-a-time (OAT) score perturbation: each dimension score of
+  each configuration is moved by one level, one at a time, with all other
+  scores and the weights held constant (only feasible changes within 1-4);
+  every perturbation re-ranks all configurations
   and reports the baseline ranking, new ranking, margin (smallest gap between
   adjacent ranks; D - C = 0.429 at baseline) and whether the ranking changed (tipping point).
+- Judgement sweep: each judgement is set in turn to all 17 Saaty values
+  (1/9 ... 9) with the other two held at baseline. The Sensitivity page shows a
+  three-row summary (range where the ranking holds, first reversal in each
+  direction with its CR, and whether any reversal has CR <= 0.10); the export
+  contains the full 51-row sweep. Because only one judgement varies at a time,
+  CR rises as it moves from baseline; this is not a test of every consistent
+  matrix.
+- All analyses are one-at-a-time; no joint changes are tested.
 - Tie rule: composites within TIE_TOLERANCE (1e-9) are treated as equal and
   shown as tied ("A = B"). A tipping point is only a strict reversal of a
   pair that was strictly ordered at baseline; moving between tied and ordered
@@ -210,7 +234,8 @@ AHP-Based-HNDL-Risk-Score-Calculator/
   universal weights.
 - AHP consistency measures internal coherence, not objective validity.
 - The additive weighted-sum model assumes dimensions contribute independently.
-- Migration readiness is a proxy, not a direct migration-time measurement.
+- Migration readiness is a proxy for migration planning readiness, not a direct
+  measure of migration time.
 - Hypothetical configurations do not establish real-world validity.
 - The model assesses HNDL confidentiality risk, not integrity or availability.
 - The score does not predict when a CRQC will become available.

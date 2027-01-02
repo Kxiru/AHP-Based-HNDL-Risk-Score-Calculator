@@ -1,7 +1,7 @@
 """Foundational constants and data models for the HNDL risk scoring model.
 
-Three dimensions are retained: Cryptographic Exposure (CE), Migration
-Readiness (MR) and Data Longevity (DL). Each uses an anchored ordinal scale
+Three dimensions are retained: Cryptographic exposure (CE), Migration
+Readiness (MR) and Data longevity (DL). Each uses an anchored ordinal scale
 from 1 to 4 where a higher score always means greater HNDL risk.
 """
 
@@ -14,12 +14,33 @@ from typing import Dict, List, Optional, Sequence, Tuple
 DIMENSIONS: Tuple[str, str, str] = ("CE", "MR", "DL")
 
 DIMENSION_NAMES: Dict[str, str] = {
-    "CE": "Cryptographic Exposure",
-    "MR": "Migration Readiness",
-    "DL": "Data Longevity",
+    "CE": "Cryptographic exposure",
+    "MR": "Migration readiness",
+    "DL": "Data longevity",
 }
 
-DIMENSION_LEGEND = "CE = Cryptographic Exposure, MR = Migration Readiness, DL = Data Longevity"
+JUDGEMENT_LABEL_NOTE = (
+    "Judgement labels such as \"CE vs MR\" give a_ij: the comparison of the row "
+    "dimension (i) over the column dimension (j)."
+)
+
+SENSITIVITY_NOTE = (
+    "All analyses are one-at-a-time: the judgement sweep and both perturbations "
+    "change a single judgement or a single score at a time, with no joint changes."
+)
+
+JUDGEMENT_PERTURBATION_TEXT = (
+    "Judgement perturbation: each judgement is moved one Saaty step in each direction, "
+    "reciprocals following."
+)
+SCORE_PERTURBATION_TEXT = (
+    "Score perturbation: each dimension score of each configuration is moved by one "
+    "level, one at a time, with all other scores and the weights held constant; only "
+    "feasible changes within 1-4 are applied."
+)
+TIPPING_POINT_TEXT = "Tipping point: a change that reverses the ranking."
+
+DIMENSION_LEGEND = "CE = Cryptographic exposure, MR = Migration readiness, DL = Data longevity"
 
 SCORE_MIN = 1
 SCORE_MAX = 4
@@ -97,8 +118,8 @@ WARNING_MR = (
     "readiness and highest associated risk."
 )
 NOTE_MR = (
-    "This indicator is a proxy for organisational readiness, not a direct measurement "
-    "of migration duration. It does not retrospectively protect ciphertext already "
+    "This indicator is a proxy for migration planning readiness, not a direct measure "
+    "of migration time. It does not retrospectively protect ciphertext already "
     "harvested under vulnerable cryptography."
 )
 HELP_DL = (
@@ -118,9 +139,10 @@ MARGIN_HELP = (
 )
 
 LIMITATION_NOTICE = (
-    "The composite score is a semi-quantitative prioritisation index. It is not a "
-    "probability, a prediction of when a cryptographically relevant quantum computer "
-    "will become available, or an absolute measure of real-world risk."
+    "The composite score R is a relative prioritisation index for comparing "
+    "configurations, not an absolute measure of risk or a probability. It is "
+    "semi-quantitative and does not predict when a cryptographically relevant "
+    "quantum computer will become available."
 )
 
 
@@ -138,11 +160,11 @@ class Configuration:
         """Return labels for dimension inputs that have not been supplied."""
         missing = []
         if self.ce_percent is None:
-            missing.append("Cryptographic Exposure percentage")
+            missing.append("Cryptographic exposure percentage")
         if self.mr_stage is None:
-            missing.append("Migration Readiness planning stage")
+            missing.append("Migration readiness planning stage")
         if self.dl_years is None and not self.dl_indefinite:
-            missing.append("Data Longevity lifetime (years or indefinite)")
+            missing.append("Data longevity lifetime (years or indefinite)")
         return tuple(missing)
 
     @property

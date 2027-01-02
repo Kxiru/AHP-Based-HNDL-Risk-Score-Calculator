@@ -42,20 +42,20 @@ def parse_number(text: str, label: str) -> float:
 
 
 def parse_ce(text: str) -> float:
-    """Validate the Cryptographic Exposure percentage."""
-    value = parse_number(text, "Cryptographic Exposure percentage")
+    """Validate the Cryptographic exposure percentage."""
+    value = parse_number(text, "Cryptographic exposure percentage")
     if not CE_MIN_PERCENT <= value <= CE_MAX_PERCENT:
-        raise InputError("Cryptographic Exposure percentage must be between 0 and 100.")
+        raise InputError("Cryptographic exposure percentage must be between 0 and 100.")
     return value
 
 
 def parse_dl(text: str, indefinite: bool) -> Optional[float]:
-    """Validate Data Longevity years, or return None for an indefinite need."""
+    """Validate Data longevity years, or return None for an indefinite need."""
     if indefinite:
         return None
-    value = parse_number(text, "Data Longevity lifetime")
+    value = parse_number(text, "Data longevity lifetime")
     if value < DL_MIN_YEARS:
-        raise InputError("Data Longevity lifetime cannot be negative.")
+        raise InputError("Data longevity lifetime cannot be negative.")
     return value
 
 
@@ -64,7 +64,7 @@ def stage_from_label(label: str) -> int:
     for stage, description in MR_STAGES:
         if label.strip() == description:
             return stage
-    raise InputError("Select a documented Migration Readiness planning stage.")
+    raise InputError("Select a documented Migration readiness planning stage.")
 
 
 def build_configuration(

@@ -23,12 +23,17 @@ from app.models import (
     HELP_DL,
     HELP_MR,
     LIMITATION_NOTICE,
+    JUDGEMENT_LABEL_NOTE,
+    JUDGEMENT_PERTURBATION_TEXT,
     MARGIN_HELP,
     MR_STAGES,
     NOTE_CE,
     NOTE_DL,
     NOTE_MR,
     SAATY_SCALE,
+    SCORE_PERTURBATION_TEXT,
+    SENSITIVITY_NOTE,
+    TIPPING_POINT_TEXT,
     WARNING_MR,
     AhpResult,
     Configuration,
@@ -235,7 +240,7 @@ class App(tk.Tk):
 
         ttk.Label(view, text="Configuration comparison snapshot", style="Heading.TLabel").pack(anchor="w", pady=(10, 6))
         self.dashboard_tree = self._make_tree(view, ("configuration", "ce", "mr", "dl", "composite"), {
-            "configuration": "Configuration", "ce": "Cryptographic Exposure", "mr": "Migration Readiness", "dl": "Data Longevity", "composite": "Composite R"
+            "configuration": "Configuration", "ce": "Cryptographic exposure", "mr": "Migration readiness", "dl": "Data longevity", "composite": "Composite score R"
         }, height=3)
 
     def _build_configurations(self, view: ttk.Frame) -> None:
@@ -387,7 +392,7 @@ class App(tk.Tk):
             wraplength=WRAP_DEFAULT,
             justify="left",
         ).pack(anchor="w", pady=(6, 12))
-        matrix_frame = ttk.LabelFrame(view, text="Pairwise comparison matrix (row vs column)", style="Card.TLabelframe", padding=12)
+        matrix_frame = ttk.LabelFrame(view, text="Pairwise comparison matrix (a_ij: row dimension over column dimension)", style="Card.TLabelframe", padding=12)
         matrix_frame.pack(anchor="w")
         ttk.Label(matrix_frame, text="", width=14, style="Card.TLabel").grid(row=0, column=0)
         for column, dimension in enumerate(DIMENSIONS, start=1):
@@ -448,7 +453,7 @@ class App(tk.Tk):
         ttk.Label(view, text=f"Higher composite scores indicate greater HNDL prioritisation. {DIMENSION_LEGEND}.", style="Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w", pady=(6, 12))
         ttk.Button(view, text="Export results", command=self.export_results).pack(anchor="w", pady=(0, 8))
         self.results_tree = self._make_tree(view, ("configuration", "ce", "mr", "dl", "composite"), {
-            "configuration": "Configuration", "ce": "CE score", "mr": "MR score", "dl": "DL score", "composite": "Composite R"
+            "configuration": "Configuration", "ce": "CE score", "mr": "MR score", "dl": "DL score", "composite": "Composite score R"
         }, height=5)
         ttk.Label(view, text="Dimension contributions and composite explanation", style="Heading.TLabel").pack(anchor="w", pady=(10, 6))
         self.contributions_frame = ttk.Frame(view)
@@ -457,20 +462,20 @@ class App(tk.Tk):
         self.comparison_note = ttk.Label(view, text="", style="Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left")
         self.comparison_note.pack(anchor="w", pady=(0, 6))
         self.comparison_tree = self._make_tree(view, ("configuration", "ce", "mr", "dl", "composite", "rank"), {
-            "configuration": "Configuration", "ce": "CE", "mr": "MR", "dl": "DL", "composite": "Composite R", "rank": "Rank / note"
+            "configuration": "Configuration", "ce": "CE", "mr": "MR", "dl": "DL", "composite": "Composite score R", "rank": "Rank / note"
         }, height=4)
         ttk.Label(view, text="Comparison is based on identical AHP weights unless the matrix is changed. Hypothetical configurations do not establish real-world predictive validity.", style="Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w")
         ttk.Label(view, text=LIMITATION_NOTICE, style="Warn.TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w", pady=(8, 0))
 
     def _build_sensitivity(self, view: ttk.Frame) -> None:
         ttk.Label(view, text="Sensitivity analysis", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(view, text="Deterministic one-at-a-time (OAT) analysis. Baseline results remain visible for comparison. Sensitivity analysis evaluates dependence on assumptions; it does not validate the model.", style="Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w", pady=(6, 12))
+        ttk.Label(view, text="Deterministic one-at-a-time (OAT) analysis. Sensitivity analysis evaluates dependence on assumptions; it does not validate the model. " + TIPPING_POINT_TEXT + " Margin: the smallest gap between any two adjacent ranks in the new ranking.", style="Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w", pady=(6, 12))
         ttk.Label(view, text="Judgement sensitivity", style="Heading.TLabel").pack(anchor="w")
-        ttk.Label(view, text="Each pairwise judgement is moved one Saaty step; its reciprocal follows.", style="TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w", pady=(0, 6))
+        ttk.Label(view, text=f"{JUDGEMENT_PERTURBATION_TEXT} {JUDGEMENT_LABEL_NOTE}", style="TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w", pady=(0, 6))
         self.judgement_sensitivity_tree = self._make_tree(view, ("comparison",), {"comparison": "Judgement change"}, height=7)
         ttk.Label(view, text=f"{DIMENSION_LEGEND}. Judgement changes are shown as original -> perturbed Saaty value.", style="Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w")
         ttk.Label(view, text="Scoring sensitivity", style="Heading.TLabel").pack(anchor="w", pady=(14, 0))
-        ttk.Label(view, text="Each dimension score is moved by +/-1.", style="TLabel").pack(anchor="w", pady=(0, 6))
+        ttk.Label(view, text=SCORE_PERTURBATION_TEXT, style="TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w", pady=(0, 6))
         self.score_sensitivity_tree = self._make_tree(view, ("configuration", "dimension", "original", "perturbed", "base", "new", "delta", "ranking", "margin", "tipping"), {
             "configuration": "Configuration", "dimension": "Dimension", "original": "Original score", "perturbed": "Perturbed score", "base": "Baseline R", "new": "New R", "delta": "Delta", "ranking": "Ranking", "margin": "Margin", "tipping": "Ranking changed"
         }, height=8)
@@ -495,10 +500,13 @@ class App(tk.Tk):
         ).pack(anchor="w", pady=(4, 10))
         ttk.Label(view, text=f"Version {version_string()}", style="Muted.TLabel").pack(anchor="w", pady=(0, 6))
         sections = [
-            ("Scope", "This academic artefact assesses HNDL confidentiality risk for hypothetical cloud-based EHR configurations using three anchored dimensions: Cryptographic Exposure, Migration Readiness and Data Longevity. Higher scores always mean greater HNDL risk."),
-            ("Scoring anchors", "Cryptographic Exposure: 0-25%=1, 25-50%=2, 50-75%=3, >75%=4 (RSA/ECC-dependent share). Migration Readiness: 1 approved roadmap with dated milestones/owners and pilots/testing; 2 approved roadmap with dated milestones/owners but no pilots/testing; 3 informal/draft plans only; 4 no documented plan. Data Longevity: <=10y=1, 10-20y=2, 20-30y=3, >30y or indefinite=4."),
-            ("AHP and composite score", "Default reciprocal matrix (Cryptographic Exposure, Migration Readiness, Data Longevity): [[1,2,1/2],[1/2,1,1/4],[2,4,1]]. Weights are the normalised principal eigenvector (power iteration). Composite R = w_CE*s_CE + w_MR*s_MR + w_DL*s_DL. Expected default: Cryptographic Exposure 0.2857, Migration Readiness 0.1429, Data Longevity 0.5714, lambda_max 3.000, CI 0.000, RI 0.58, CR 0.000."),
-            ("Limitations", LIMITATION_NOTICE + " The model is semi-quantitative; anchors/comparisons are researcher-derived and literature-informed; consistency does not establish validity; the weighted-sum model assumes independence; Migration Readiness is a readiness proxy; configurations are hypothetical; the model covers confidentiality only and does not predict CRQC arrival."),
+            ("Scope", "This academic artefact assesses HNDL confidentiality risk for hypothetical cloud-based EHR configurations using three anchored dimensions: Cryptographic exposure (CE), Migration readiness (MR) and Data longevity (DL). Higher scores always mean greater HNDL risk."),
+            ("Scoring anchors", "Cryptographic exposure (CE), RSA/ECC-dependent share: CE \u2264 25% = 1; 25% < CE \u2264 50% = 2; 50% < CE \u2264 75% = 3; CE > 75% = 4.\n"
+             "Migration readiness (MR), a proxy for migration planning readiness, not a direct measure of migration time:\n" + "\n".join(f"  {stage} = {text}" for stage, text in MR_STAGES) + "\n"
+             "Data longevity (DL), required confidentiality lifetime: DL \u2264 10 years = 1; 10 < DL \u2264 20 = 2; 20 < DL \u2264 30 = 3; DL > 30 years or indefinite = 4."),
+            ("AHP and composite score", "Judgement labels \"CE vs MR\", \"DL vs CE\" and \"DL vs MR\" give a_ij, the comparison of the row dimension over the column dimension. Default reciprocal matrix (CE, MR, DL): [[1,2,1/2],[1/2,1,1/4],[2,4,1]]. Weights are the normalised principal eigenvector, derived by power iteration. Composite score R = w_CE*s_CE + w_MR*s_MR + w_DL*s_DL, a relative prioritisation index for comparing configurations, not an absolute measure of risk or a probability. Expected default weights: CE 0.2857, MR 0.1429, DL 0.5714; lambda_max 3.000, CI 0.000, RI 0.58, CR 0.000."),
+            ("Sensitivity analysis", JUDGEMENT_PERTURBATION_TEXT + " " + SCORE_PERTURBATION_TEXT + " " + TIPPING_POINT_TEXT + " " + MARGIN_HELP + " The judgement sweep sets each judgement in turn to every Saaty value from 1/9 to 9, with the other two held at baseline. " + SENSITIVITY_NOTE),
+            ("Limitations", LIMITATION_NOTICE + " Anchors and comparisons are researcher-derived and literature-informed; consistency does not establish validity; the weighted-sum model assumes independence; Migration readiness is a proxy for migration planning readiness, not a direct measure of migration time; configurations are hypothetical; the model covers confidentiality only."),
         ]
         for title, body in sections:
             card = ttk.LabelFrame(view, text=title, style="Card.TLabelframe", padding=12)
@@ -651,7 +659,7 @@ class App(tk.Tk):
                 contribution = result.contributions[index]
                 ttk.Label(card, text=f"{key}: weight {self.ahp_result.weights[index]:.4f} x score {result.scores.as_tuple()[index]} = contribution {contribution:.3f}", style="Card.TLabel").pack(anchor="w")
                 ttk.Progressbar(card, maximum=4.0, value=contribution, length=440).pack(anchor="w", pady=(2, 6))
-            ttk.Label(card, text=f"Composite HNDL risk score R = {result.composite:.{COMPOSITE_PRECISION}f} (continuous prioritisation index, 1-4 scale)", style="Card.Muted.TLabel").pack(anchor="w")
+            ttk.Label(card, text=f"Composite score R = {result.composite:.{COMPOSITE_PRECISION}f} (relative prioritisation index, 1-4 scale)", style="Card.Muted.TLabel").pack(anchor="w")
 
     def _update_dashboard(self, configuration_count: int, configurations: Sequence[Configuration]) -> None:
         if self.ahp_result is None:
@@ -673,7 +681,7 @@ class App(tk.Tk):
                 result = scoring.evaluate_configuration(cfg, self.ahp_result)
                 scores = dict(zip(DIMENSIONS, result.scores.as_tuple()))
                 breakdown = "\n".join(f"{DIMENSION_NAMES[key]} ({key}) - {scores[key]}" for key in DIMENSIONS)
-                text = f"{breakdown}\nComposite R = {result.composite:.{COMPOSITE_PRECISION}f}\nStatus: {validation.completeness_message(cfg)}"
+                text = f"{breakdown}\nComposite score R = {result.composite:.{COMPOSITE_PRECISION}f}\nStatus: {validation.completeness_message(cfg)}"
             else:
                 text = f"Status: {validation.completeness_message(cfg)}"
             ttk.Label(card, text=text, style="Card.TLabel", justify="left", wraplength=DASHBOARD_CARD_WRAP).pack(anchor="w")

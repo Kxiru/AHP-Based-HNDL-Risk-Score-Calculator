@@ -40,7 +40,7 @@ class ExportTests(unittest.TestCase):
         text = export.build_csv(self.data)
         self.assertIn("9.9.9 (abc1234)", text)
         self.assertIn("2025-01-02T03:04:05", text)
-        self.assertIn("semi-quantitative prioritisation index", text)
+        self.assertIn("relative prioritisation index", text)
         self.assertIn("TIPPING POINT", text)
         self.assertIn("Ranking changed", text)
         self.assertIn("Margin", text)
