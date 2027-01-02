@@ -54,8 +54,8 @@ application's Methodology / About view.
   Saaty step; weights, CR, scores, ranking and tipping points reported).
 - Deterministic one-at-a-time (OAT) scoring sensitivity: each +/-1 change to
   one configuration's dimension score (within 1-4) re-ranks all configurations
-  and reports the baseline ranking, new ranking, margin (gap between the top
-  two composites) and whether the ranking changed (tipping point).
+  and reports the baseline ranking, new ranking, margin (smallest gap between
+  adjacent ranks; D - C = 0.429 at baseline) and whether the ranking changed (tipping point).
 - Tie rule: composites within TIE_TOLERANCE (1e-9) are treated as equal and
   shown as tied ("A = B"). A tipping point is only a strict reversal of a
   pair that was strictly ordered at baseline; moving between tied and ordered

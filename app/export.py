@@ -17,8 +17,9 @@ from app.models import (
     AhpResult,
     Configuration,
     ConfigurationResult,
+    short_labels,
 )
-from app.sensitivity import JudgementSensitivityRow, ScoringSensitivityRow
+from app.sensitivity import JudgementSensitivityRow, ScoringSensitivityRow, SweepRow
 
 Matrix = Sequence[Sequence[float]]
 Table = Tuple[str, List[List[str]]]
@@ -32,6 +33,7 @@ class ReportData:
     results: Sequence[ConfigurationResult]
     judgement_rows: Sequence[JudgementSensitivityRow]
     score_rows: Sequence[ScoringSensitivityRow]
+    sweep_rows: Sequence[SweepRow]
     version: str
     timestamp: datetime
 
@@ -63,6 +65,7 @@ def _sections(data: ReportData) -> List[Table]:
     """Build the report as titled tables of string cells."""
     matrix, ahp_result, configurations = data.matrix, data.ahp_result, data.configurations
     results, judgement_rows, score_rows = data.results, data.judgement_rows, data.score_rows
+    labels = short_labels([item.configuration_name for item in results])
     by_name = {configuration.name: configuration for configuration in configurations}
     ranks = competition_ranks(results)
     meta = [
@@ -120,6 +123,17 @@ def _sections(data: ReportData) -> List[Table]:
             " > ".join(row.baseline_ranking), " > ".join(row.new_ranking),
             _number(row.margin), "TIPPING POINT" if row.ranking_changed else "No",
         ])
+    sweep_table = [
+        ["Judgement", "Value", "wCE", "wMR", "wDL", "CR", *(f"R({label})" for label in labels),
+         "Ranking", "Margin", "CR <= 0.10", "Ranking changed"]
+    ]
+    for row in data.sweep_rows:
+        sweep_table.append([
+            row.comparison, ahp.saaty_label(row.value), *(f"{value:.3f}" for value in row.weights), f"{row.cr:.3f}",
+            *(f"{value:.3f}" for _, value in row.composites),
+            " > ".join(row.ranking), _number(row.margin),
+            "Yes" if row.within_cr_limit else "No", "TIPPING POINT" if row.ranking_changed else "No",
+        ])
     return [
         ("Report", meta),
         ("Pairwise comparison matrix", matrix_table),
@@ -127,6 +141,7 @@ def _sections(data: ReportData) -> List[Table]:
         ("Configurations", config_table),
         ("Judgement sensitivity", judgement_table),
         ("Scoring sensitivity", score_table),
+        ("Judgement sweep (full Saaty scale; each judgement varied alone, others at baseline)", sweep_table),
     ]
 
 

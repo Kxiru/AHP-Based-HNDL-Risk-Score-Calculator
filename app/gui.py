@@ -23,6 +23,7 @@ from app.models import (
     HELP_DL,
     HELP_MR,
     LIMITATION_NOTICE,
+    MARGIN_HELP,
     MR_STAGES,
     NOTE_CE,
     NOTE_DL,
@@ -33,11 +34,17 @@ from app.models import (
     Configuration,
     ConfigurationResult,
     default_configurations,
+    short_labels,
+    short_ranking,
 )
 from app.theme import ACCENT, BG, ERROR, HEADING_FONT, MUTED, PANEL, PANEL_ALT, SIDEBAR, TEXT, WARN
 from app.widgets import ScrollableFrame, Tooltip, TreeHover
 
 APP_TITLE = "AHP-Based HNDL Risk Score Calculator"
+SWEEP_NOTE = (
+    "Each judgement is varied alone with the other two held fixed, so CR rises as it moves away "
+    "from its baseline; this is not a test of every consistent matrix."
+)
 APP_SUBTITLE = "MSc Independent Research Project | University of York"
 
 WRAP_DEFAULT = 800  # initial wrap; labels at 700+ are then resized to the window
@@ -326,6 +333,16 @@ class App(tk.Tk):
 
     def _make_tree(self, parent: ttk.Frame, columns: Tuple[str, ...], headings: Dict[str, str], height: int) -> ttk.Treeview:
         tree = ttk.Treeview(parent, columns=columns, show="headings", height=height)
+        tree.headings = headings  # type: ignore[attr-defined]
+        self._setup_columns(tree, columns, headings)
+        tree.pack(fill="x", pady=(0, 8))
+        tree.bind("<Configure>", lambda _: self._wrap_headings(tree, tree.headings), add="+")  # type: ignore[attr-defined]
+        tree.hover = TreeHover(tree, headings)  # type: ignore[attr-defined]
+        self.trees.append(tree)
+        return tree
+
+    @staticmethod
+    def _setup_columns(tree: ttk.Treeview, columns: Tuple[str, ...], headings: Dict[str, str]) -> None:
         for key in columns:
             tree.heading(key, text=headings[key], anchor="w")
             width = 200 if key in ("configuration", "interpretation") else 80
@@ -334,11 +351,14 @@ class App(tk.Tk):
             if key in ("note", "missing"):
                 width = 240
             tree.column(key, width=width, minwidth=60, anchor="w", stretch=True)
-        tree.pack(fill="x", pady=(0, 8))
-        tree.bind("<Configure>", lambda _: self._wrap_headings(tree, headings), add="+")
-        TreeHover(tree, headings)
-        self.trees.append(tree)
-        return tree
+
+    def _reset_columns(self, tree: ttk.Treeview, columns: Tuple[str, ...], headings: Dict[str, str]) -> None:
+        """Replace a table's columns in place (used when the configuration count changes)."""
+        tree.headings.clear()  # type: ignore[attr-defined]
+        tree.headings.update(headings)  # type: ignore[attr-defined]
+        tree.configure(columns=columns)
+        self._setup_columns(tree, columns, headings)
+        self._wrap_headings(tree, headings)
 
     def _wrap_headings(self, tree: ttk.Treeview, headings: Dict[str, str]) -> None:
         """Wrap each heading over at most two lines, truncating beyond that."""
@@ -447,17 +467,21 @@ class App(tk.Tk):
         ttk.Label(view, text="Deterministic one-at-a-time (OAT) analysis. Baseline results remain visible for comparison. Sensitivity analysis evaluates dependence on assumptions; it does not validate the model.", style="Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w", pady=(6, 12))
         ttk.Label(view, text="Judgement sensitivity", style="Heading.TLabel").pack(anchor="w")
         ttk.Label(view, text="Each pairwise judgement is moved one Saaty step; its reciprocal follows.", style="TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w", pady=(0, 6))
-        self.judgement_sensitivity_tree = self._make_tree(view, ("comparison", "weights", "cr", "composites", "ranking", "margin", "tipping"), {
-            "comparison": "Judgement change", "weights": "Weights (CE, MR, DL)", "cr": "CR", "composites": "R per configuration", "ranking": "Ranking", "margin": "Margin", "tipping": "Ranking changed"
-        }, height=7)
+        self.judgement_sensitivity_tree = self._make_tree(view, ("comparison",), {"comparison": "Judgement change"}, height=7)
         ttk.Label(view, text=f"{DIMENSION_LEGEND}. Judgement changes are shown as original -> perturbed Saaty value.", style="Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w")
         ttk.Label(view, text="Scoring sensitivity", style="Heading.TLabel").pack(anchor="w", pady=(14, 0))
         ttk.Label(view, text="Each dimension score is moved by +/-1.", style="TLabel").pack(anchor="w", pady=(0, 6))
-        self.score_sensitivity_tree = self._make_tree(view, ("configuration", "dimension", "original", "perturbed", "base", "new", "delta", "margin", "tipping"), {
-            "configuration": "Configuration", "dimension": "Dimension", "original": "Original score", "perturbed": "Perturbed score", "base": "Baseline R", "new": "New R", "delta": "Delta", "margin": "Margin", "tipping": "Ranking changed"
+        self.score_sensitivity_tree = self._make_tree(view, ("configuration", "dimension", "original", "perturbed", "base", "new", "delta", "ranking", "margin", "tipping"), {
+            "configuration": "Configuration", "dimension": "Dimension", "original": "Original score", "perturbed": "Perturbed score", "base": "Baseline R", "new": "New R", "delta": "Delta", "ranking": "Ranking", "margin": "Margin", "tipping": "Ranking changed"
         }, height=8)
         self.tipping_note = ttk.Label(view, text="", style="Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left")
         self.tipping_note.pack(anchor="w", pady=(4, 0))
+        ttk.Label(view, text="Judgement sweep (full Saaty scale)", style="Heading.TLabel").pack(anchor="w", pady=(14, 0))
+        ttk.Label(view, text=SWEEP_NOTE, style="TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w", pady=(0, 6))
+        self.sweep_tree = self._make_tree(view, ("comparison", "baseline", "holds", "down", "up", "within"), {
+            "comparison": "Judgement", "baseline": "Baseline", "holds": "Range where ranking holds",
+            "down": "First reversal down (CR)", "up": "First reversal up (CR)", "within": "Reversal within CR <= 0.10?",
+        }, height=3)
 
     def _build_methodology(self, view: ttk.Frame) -> None:
         ttk.Label(view, text="Methodology / About", style="Title.TLabel").pack(anchor="w")
@@ -514,6 +538,7 @@ class App(tk.Tk):
             results=self.results,
             judgement_rows=sensitivity.judgement_sensitivity(self.matrix, self.results),
             score_rows=sensitivity.scoring_sensitivity(self.results, self.ahp_result.weights),
+            sweep_rows=sensitivity.judgement_sweep(self.matrix, self.results),
             version=version_string(),
             timestamp=stamp,
         )
@@ -654,44 +679,84 @@ class App(tk.Tk):
             ttk.Label(card, text=text, style="Card.TLabel", justify="left", wraplength=DASHBOARD_CARD_WRAP).pack(anchor="w")
 
     def _update_sensitivity_view(self) -> None:
-        for tree in (self.judgement_sensitivity_tree, self.score_sensitivity_tree):
+        judgement_tree, score_tree = self.judgement_sensitivity_tree, self.score_sensitivity_tree
+        for tree in (judgement_tree, score_tree, self.sweep_tree):
             for item in tree.get_children():
                 tree.delete(item)
+            tree.hover.cell_help.clear()
         if not self.results or self.ahp_result is None:
             self.tipping_note.configure(text="")
             return
+        names = [item.configuration_name for item in self.results]
+        labels = short_labels(names)
+        label_of = dict(zip(names, labels))
+
+        judgement_columns = ("comparison", "wCE", "wMR", "wDL", "cr", *(f"R({label})" for label in labels), "ranking", "margin", "tipping")
+        judgement_headings = {
+            "comparison": "Judgement change", "wCE": "wCE", "wMR": "wMR", "wDL": "wDL", "cr": "CR",
+            **{f"R({label})": f"R({label})" for label in labels},
+            "ranking": "Ranking", "margin": "Margin", "tipping": "Ranking changed",
+        }
+        if tuple(judgement_tree["columns"]) != judgement_columns:
+            self._reset_columns(judgement_tree, judgement_columns, judgement_headings)
+        judgement_tree.hover.heading_help["margin"] = MARGIN_HELP
+
+        score_tree.hover.heading_help["margin"] = MARGIN_HELP
+
         score_rows = sensitivity.scoring_sensitivity(self.results, self.ahp_result.weights)
         for row in score_rows:
-            self.score_sensitivity_tree.insert("", "end", values=(
-                row.configuration_name, row.dimension, row.original_score, row.perturbed_score,
+            iid = score_tree.insert("", "end", values=(
+                label_of[row.configuration_name], row.dimension, row.original_score, row.perturbed_score,
                 f"{row.baseline_composite:.3f}", f"{row.perturbed_composite:.3f}", f"{row.delta:+.3f}",
+                short_ranking(row.new_ranking, names),
                 "n/a" if row.margin is None else f"{row.margin:.3f}",
                 "TIPPING POINT" if row.ranking_changed else "No",
             ))
+            score_tree.hover.cell_help[(iid, "configuration")] = row.configuration_name
+            score_tree.hover.cell_help[(iid, "ranking")] = " > ".join(row.new_ranking)
 
         judgement_rows = sensitivity.judgement_sensitivity(self.matrix, self.results)
         for row in judgement_rows:
-            self.judgement_sensitivity_tree.insert("", "end", values=(
+            iid = judgement_tree.insert("", "end", values=(
                 judgement_label(row),
-                ", ".join(f"{value:.3f}" for value in row.weights),
+                *(f"{value:.3f}" for value in row.weights),
                 f"{row.cr:.3f}",
-                ", ".join(f"{value:.3f}" for _, value in row.composites),
-                " > ".join(row.ranking),
+                *(f"{value:.3f}" for _, value in row.composites),
+                short_ranking(row.ranking, names),
                 "n/a" if row.margin is None else f"{row.margin:.3f}",
                 "TIPPING POINT" if row.ranking_changed else "No",
             ))
+            judgement_tree.hover.cell_help[(iid, "ranking")] = " > ".join(row.ranking)
         judgement_tipping = [
             judgement_label(row)
             for row in judgement_rows if row.ranking_changed
         ]
         score_tipping = [
-            f"{row.configuration_name}, {row.dimension} {row.original_score} -> {row.perturbed_score}"
+            f"{label_of[row.configuration_name]}, {row.dimension} {row.original_score} -> {row.perturbed_score}"
             for row in score_rows if row.ranking_changed
         ]
+        self._update_sweep()
         self.tipping_note.configure(text=(
             "Tipping points (ranking reversals) - Judgement: " + ("; ".join(judgement_tipping) or "none")
             + ". Scoring: " + ("; ".join(score_tipping) or "none") + "."
         ))
+
+    def _update_sweep(self) -> None:
+        for item in self.sweep_tree.get_children():
+            self.sweep_tree.delete(item)
+        rows = sensitivity.judgement_sweep(self.matrix, self.results)
+        label = ahp.saaty_label
+
+        def reversal(row: Optional[sensitivity.SweepRow]) -> str:
+            return "None" if row is None else f"{label(row.value)} (CR {row.cr:.3f})"
+
+        for summary in sensitivity.sweep_summary(self.matrix, rows):
+            self.sweep_tree.insert("", "end", values=(
+                summary.comparison, label(summary.baseline_value),
+                f"{label(summary.holds_from)} to {label(summary.holds_to)}",
+                reversal(summary.reversal_down), reversal(summary.reversal_up),
+                "Yes" if summary.reversal_within_cr_limit else "No",
+            ))
 
     def _update_banner(self) -> None:
         if self.errors:

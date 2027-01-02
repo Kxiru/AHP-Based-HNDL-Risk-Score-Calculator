@@ -159,8 +159,16 @@ analysis.
   increased or decreased by 1 where the 1-4 bounds permit, while all other
   scores and the weights remain fixed. The composite of every configuration is
   then recomputed and reported as the baseline ranking, new ranking, margin
-  (gap between the top two composites; n/a with fewer than two configurations)
   and whether the ranking changed.
+- **Margin (both sensitivity tables):** the smallest gap between any two
+  adjacent ranks in the new ranking. Tied configurations share a rank, so the
+  gap is measured between the lowest composite of one rank and the highest of
+  the next; it is n/a with fewer than two distinct ranks. For the default
+  configurations at baseline this is D - C = 0.429. A small margin means the
+  ranking is close to changing.
+- **Ranking labels:** rankings are shown with short labels (the token before the
+  colon in the configuration name, for example "A > D = C > B"); names without
+  a colon use their first 12 characters. Full names appear on hover.
 - **Tie rule:** composites within TIE_TOLERANCE (1e-9) are equal and shown as
   tied ("A = B"). A tipping point is a strict reversal of a pair that was
   strictly ordered at baseline; a change between tied and ordered states is not

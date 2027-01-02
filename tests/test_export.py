@@ -20,6 +20,7 @@ class ExportTests(unittest.TestCase):
             results=self.results,
             judgement_rows=sensitivity.judgement_sensitivity(self.matrix, self.results),
             score_rows=sensitivity.scoring_sensitivity(self.results, self.ahp.weights),
+            sweep_rows=sensitivity.judgement_sweep(self.matrix, self.results),
             version="9.9.9 (abc1234)",
             timestamp=datetime(2025, 1, 2, 3, 4, 5),
         )
@@ -44,6 +45,21 @@ class ExportTests(unittest.TestCase):
         self.assertIn("Ranking changed", text)
         self.assertIn("Margin", text)
         self.assertIn(LIMITATION_NOTICE, text)
+
+    def test_sweep_table_has_all_51_rows(self) -> None:
+        rows = self._rows()
+        start = next(i for i, r in enumerate(rows) if r and r[0].startswith("Judgement sweep"))
+        header, body = rows[start + 1], []
+        for row in rows[start + 2:]:
+            if not row:
+                break
+            body.append(row)
+        self.assertEqual(len(body), 51)
+        self.assertIn("CR <= 0.10", header)
+        reversing = [r for r in body if r[-1] == "TIPPING POINT"]
+        self.assertTrue(reversing)
+        self.assertTrue(all(r[-2] == "No" for r in reversing))
+        self.assertIn("Judgement sweep", export.build_text_report(self.data))
 
     def test_text_report_contains_sections(self) -> None:
         text = export.build_text_report(self.data)

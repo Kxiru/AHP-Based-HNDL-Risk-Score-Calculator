@@ -76,8 +76,8 @@ class JudgementSensitivityRow:
 Composites = Sequence[Tuple[str, float]]
 
 
-def _rank_entries(composites: Composites) -> Tuple[str, ...]:
-    """Rank names by descending composite; tied names are joined as "A = B"."""
+def _rank_groups(composites: Composites) -> List[List[int]]:
+    """Group indices by rank (descending composite); ties share a group."""
     order = sorted(range(len(composites)), key=lambda index: -composites[index][1])
     groups: List[List[int]] = []
     for index in order:
@@ -85,7 +85,15 @@ def _rank_entries(composites: Composites) -> Tuple[str, ...]:
             groups[-1].append(index)
         else:
             groups.append([index])
-    return tuple(" = ".join(composites[index][0] for index in sorted(group)) for group in groups)
+    return groups
+
+
+def _rank_entries(composites: Composites) -> Tuple[str, ...]:
+    """Rank names by descending composite; tied names are joined as "A = B"."""
+    return tuple(
+        " = ".join(composites[index][0] for index in sorted(group))
+        for group in _rank_groups(composites)
+    )
 
 
 def _ranking_reversed(baseline: Composites, changed: Composites) -> bool:
@@ -102,9 +110,18 @@ def _ranking_reversed(baseline: Composites, changed: Composites) -> bool:
 
 
 def _margin(composites: Composites) -> Optional[float]:
-    """Gap between the two highest composites, or None with fewer than two."""
-    values = sorted((value for _, value in composites), reverse=True)
-    return values[0] - values[1] if len(values) >= 2 else None
+    """Smallest gap between any two adjacent ranks, or None with fewer than two ranks.
+
+    Tied configurations share a rank, so the gap between adjacent ranks is the
+    lowest composite of the higher rank minus the highest of the next rank.
+    """
+    groups = _rank_groups(composites)
+    if len(groups) < 2:
+        return None
+    return min(
+        min(composites[i][1] for i in upper) - max(composites[i][1] for i in lower)
+        for upper, lower in zip(groups, groups[1:])
+    )
 
 
 def scoring_sensitivity(
@@ -185,3 +202,103 @@ def judgement_sensitivity(
                 )
             )
     return rows
+
+
+@dataclass(frozen=True)
+class SweepRow:
+    """One judgement set to one Saaty value, the other two judgements at baseline."""
+
+    comparison: str
+    value: float
+    weights: Tuple[float, float, float]
+    cr: float
+    composites: Tuple[Tuple[str, float], ...]
+    ranking: Tuple[str, ...]
+    margin: Optional[float]
+    within_cr_limit: bool
+    ranking_changed: bool
+
+
+@dataclass(frozen=True)
+class SweepSummary:
+    """Summary of the sweep for one judgement."""
+
+    comparison: str
+    baseline_value: float
+    holds_from: float  # lowest value reached before the ranking first reverses going down
+    holds_to: float  # highest value reached before the ranking first reverses going up
+    reversal_down: Optional[SweepRow]
+    reversal_up: Optional[SweepRow]
+    reversal_within_cr_limit: bool  # any reversing value has CR <= CR_THRESHOLD
+    holds_within_cr_limit: bool  # ranking holds for every value with CR <= CR_THRESHOLD
+
+
+def judgement_sweep(
+    matrix: Sequence[Sequence[float]], baseline: Sequence[ConfigurationResult]
+) -> List[SweepRow]:
+    """Set each judgement to every Saaty value (1/9 ... 9), others held at baseline.
+
+    Returns 17 rows per judgement in scale order, with the reciprocal following.
+    """
+    ahp.validate_matrix(matrix)
+    baseline_composites = tuple((item.configuration_name, item.composite) for item in baseline)
+    rows: List[SweepRow] = []
+    for row, column in JUDGEMENT_PAIRS:
+        for value in (float(step) for step in SAATY_SCALE):
+            changed = [list(values) for values in matrix]
+            ahp.set_comparison(changed, row, column, value)
+            result = ahp.consistency(changed)
+            composites = tuple(
+                (item.configuration_name, composite_score(result.weights, item.scores))
+                for item in baseline
+            )
+            rows.append(
+                SweepRow(
+                    comparison=f"{DIMENSIONS[row]} vs {DIMENSIONS[column]}",
+                    value=value,
+                    weights=result.weights,
+                    cr=result.cr,
+                    composites=composites,
+                    ranking=_rank_entries(composites),
+                    margin=_margin(composites),
+                    within_cr_limit=result.cr <= CR_THRESHOLD,
+                    ranking_changed=_ranking_reversed(baseline_composites, composites),
+                )
+            )
+    return rows
+
+
+def sweep_summary(
+    matrix: Sequence[Sequence[float]], rows: Sequence[SweepRow]
+) -> List[SweepSummary]:
+    """Summarise a sweep: where the ranking holds around the baseline and where it first reverses."""
+    summaries: List[SweepSummary] = []
+    for row, column in JUDGEMENT_PAIRS:
+        comparison = f"{DIMENSIONS[row]} vs {DIMENSIONS[column]}"
+        own = [item for item in rows if item.comparison == comparison]
+        baseline_value = float(matrix[row][column])
+        position = min(range(len(own)), key=lambda index: abs(own[index].value - baseline_value))
+
+        def first_reversal(indices: range) -> Tuple[float, Optional[SweepRow]]:
+            reached = own[position].value
+            for index in indices:
+                if own[index].ranking_changed:
+                    return reached, own[index]
+                reached = own[index].value
+            return reached, None
+
+        holds_from, down = first_reversal(range(position - 1, -1, -1))
+        holds_to, up = first_reversal(range(position + 1, len(own)))
+        summaries.append(
+            SweepSummary(
+                comparison=comparison,
+                baseline_value=baseline_value,
+                holds_from=holds_from,
+                holds_to=holds_to,
+                reversal_down=down,
+                reversal_up=up,
+                reversal_within_cr_limit=any(i.ranking_changed and i.within_cr_limit for i in own),
+                holds_within_cr_limit=not any(i.within_cr_limit and i.ranking_changed for i in own),
+            )
+        )
+    return summaries

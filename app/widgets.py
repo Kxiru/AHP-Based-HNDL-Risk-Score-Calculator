@@ -27,6 +27,8 @@ class TreeHover:
     def __init__(self, tree: ttk.Treeview, headings: Dict[str, str]) -> None:
         self.tree = tree
         self.headings = headings
+        self.heading_help: Dict[str, str] = {}
+        self.cell_help: Dict[Tuple[str, str], str] = {}
         self.window: Optional[tk.Toplevel] = None
         self.current: Optional[Tuple[str, str]] = None
         tree.bind("<Motion>", self._on_motion, add="+")
@@ -42,13 +44,14 @@ class TreeHover:
         width = int(self.tree.column(key, "width"))
         if region == "heading":
             shown = str(self.tree.heading(key, "text"))
-            text = self.headings[key] if "\u2026" in shown else ""
+            text = self.heading_help.get(key) or (self.headings[key] if "\u2026" in shown else "")
             target = ("heading", key)
         else:
             item = self.tree.identify_row(event.y)
             text = str(self.tree.set(item, key)) if item else ""
             cell_font = tkfont.nametofont("TkDefaultFont")
             text = text if cell_font.measure(text) > width - 12 else ""
+            text = self.cell_help.get((item, key), text) if item else text
             target = (item, key)
         if not text:
             self._hide()

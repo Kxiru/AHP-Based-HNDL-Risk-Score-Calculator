@@ -99,11 +99,91 @@ class SensitivityTests(unittest.TestCase):
         d_row = tipping[("Configuration D", "DL", 2)]
         self.assertAlmostEqual(d_row.perturbed_composite, 2.286, places=3)
 
+    def test_margin_is_smallest_gap_between_adjacent_ranks(self) -> None:
+        configs = [scoring.evaluate_configuration(cfg, self.ahp) for cfg in default_configurations()]
+        rows = sensitivity.scoring_sensitivity(configs, self.ahp.weights)
+        baseline_like = next(r for r in rows if r.configuration_name.startswith("Configuration A") and r.dimension == "CE")
+        self.assertAlmostEqual(baseline_like.margin, 0.429, places=3)
+        judgement = sensitivity.judgement_sensitivity(ahp.default_matrix(), configs)
+        self.assertTrue(all(r.margin is not None and r.margin > 0 for r in judgement))
+
+    def test_margin_with_tie_uses_adjacent_rank_groups(self) -> None:
+        composites = (("A", 4.0), ("B", 2.0), ("C", 2.0), ("D", 1.0))
+        self.assertEqual(sensitivity._rank_entries(composites), ("A", "B = C", "D"))
+        self.assertAlmostEqual(sensitivity._margin(composites), 1.0)
+        self.assertIsNone(sensitivity._margin((("A", 2.0), ("B", 2.0))))
+        self.assertIsNone(sensitivity._margin((("A", 2.0),)))
+
     def test_moving_from_tied_to_ordered_is_not_a_tipping_point(self) -> None:
         configs = [self._result("A", (2, 2, 2)), self._result("B", (2, 2, 2))]
         rows = sensitivity.scoring_sensitivity(configs, self.ahp.weights)
         self.assertTrue(any(r.new_ranking != ("A = B",) for r in rows))
         self.assertFalse(any(r.ranking_changed for r in rows))
+
+class JudgementSweepTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.matrix = ahp.default_matrix()
+        self.ahp = ahp.consistency(self.matrix)
+        self.results = [scoring.evaluate_configuration(c, self.ahp) for c in default_configurations()]
+        self.rows = sensitivity.judgement_sweep(self.matrix, self.results)
+        self.summary = {s.comparison: s for s in sensitivity.sweep_summary(self.matrix, self.rows)}
+
+    def test_three_judgements_by_seventeen_values(self) -> None:
+        self.assertEqual(len(self.rows), 51)
+        for name in ("CE vs MR", "DL vs CE", "DL vs MR"):
+            values = [r.value for r in self.rows if r.comparison == name]
+            self.assertEqual(len(values), 17)
+            self.assertAlmostEqual(min(values), 1 / 9)
+            self.assertAlmostEqual(max(values), 9.0)
+
+    def test_first_reversals_and_cr(self) -> None:
+        ce_mr = self.summary["CE vs MR"]
+        self.assertIsNone(ce_mr.reversal_down)
+        self.assertEqual(ce_mr.reversal_up.value, 7.0)
+        self.assertAlmostEqual(ce_mr.reversal_up.cr, 0.153, places=3)
+        self.assertEqual(ce_mr.holds_to, 6.0)
+        dl_ce = self.summary["DL vs CE"]
+        self.assertIsNone(dl_ce.reversal_up)
+        self.assertEqual(dl_ce.reversal_down.value, 0.5)
+        self.assertAlmostEqual(dl_ce.reversal_down.cr, 0.187, places=3)
+        self.assertEqual(dl_ce.holds_from, 1.0)
+        dl_mr = self.summary["DL vs MR"]
+        self.assertIsNone(dl_mr.reversal_down)
+        self.assertIsNone(dl_mr.reversal_up)
+
+    def test_every_reversal_exceeds_cr_limit(self) -> None:
+        reversing = [r for r in self.rows if r.ranking_changed]
+        self.assertTrue(reversing)
+        self.assertTrue(all(r.cr > 0.10 and not r.within_cr_limit for r in reversing))
+        self.assertFalse(any(s.reversal_within_cr_limit for s in self.summary.values()))
+        self.assertTrue(all(s.holds_within_cr_limit for s in self.summary.values()))
+        for r in self.rows:
+            if r.within_cr_limit:
+                self.assertEqual(r.ranking, tuple(c.configuration_name for c in sorted(self.results, key=lambda x: -x.composite)))
+
+    def test_baseline_value_reproduces_baseline_ranking(self) -> None:
+        baseline = tuple(c.configuration_name for c in sorted(self.results, key=lambda x: -x.composite))
+        for name, index in (("CE vs MR", (0, 1)), ("DL vs CE", (2, 0)), ("DL vs MR", (2, 1))):
+            row = next(r for r in self.rows if r.comparison == name and abs(r.value - self.matrix[index[0]][index[1]]) < 1e-9)
+            self.assertEqual(row.ranking, baseline)
+            self.assertFalse(row.ranking_changed)
+
+    def test_step_rows_are_subset_of_sweep(self) -> None:
+        for step in sensitivity.judgement_sensitivity(self.matrix, self.results):
+            match = next(r for r in self.rows if r.comparison == step.comparison and abs(r.value - step.perturbed_value) < 1e-9)
+            self.assertEqual(match.weights, step.weights)
+            self.assertEqual(match.cr, step.cr)
+            self.assertEqual(match.composites, step.composites)
+            self.assertEqual(match.ranking_changed, step.ranking_changed)
+
+    def test_identical_configurations_are_tied_in_sweep(self) -> None:
+        twins = [
+            ConfigurationResult(name, DimensionScores(2, 2, 2), (0.0, 0.0, 0.0), scoring.composite_score(self.ahp.weights, (2, 2, 2)))
+            for name in ("A", "B")
+        ]
+        rows = sensitivity.judgement_sweep(self.matrix, twins)
+        self.assertTrue(all(r.ranking == ("A = B",) and not r.ranking_changed and r.margin is None for r in rows))
+
 
 if __name__ == "__main__":
     unittest.main()

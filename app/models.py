@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from fractions import Fraction
-from typing import Dict, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 DIMENSIONS: Tuple[str, str, str] = ("CE", "MR", "DL")
 
@@ -111,6 +111,12 @@ NOTE_DL = (
     "record may be retained for a different period from the length of time for which its "
     "disclosure would remain harmful."
 )
+MARGIN_HELP = (
+    "Margin: the smallest gap between any two adjacent ranks in the new ranking "
+    "(tied configurations share a rank). A small margin means the ranking is close "
+    "to changing."
+)
+
 LIMITATION_NOTICE = (
     "The composite score is a semi-quantitative prioritisation index. It is not a "
     "probability, a prediction of when a cryptographically relevant quantum computer "
@@ -180,6 +186,56 @@ class ConfigurationResult:
     scores: DimensionScores
     contributions: Tuple[float, float, float]
     composite: float
+
+
+def short_label(name: str) -> str:
+    """Short label for a configuration: the token before the first colon.
+
+    "Configuration A: Legacy" -> "A". Names without a colon use their first
+    12 characters.
+    """
+    prefix, colon, _ = name.partition(":")
+    if colon and prefix.split():
+        return prefix.split()[-1]
+    return name.strip()[:12]
+
+
+def short_labels(names: Sequence[str]) -> List[str]:
+    """Short labels for several names, made unique by numbering repeats."""
+    labels: List[str] = []
+    for name in names:
+        label = short_label(name)
+        candidate, count = label, 1
+        while candidate in labels:
+            count += 1
+            candidate = f"{label}#{count}"
+        labels.append(candidate)
+    return labels
+
+
+def short_ranking(ranking: Sequence[str], names: Sequence[str]) -> str:
+    """Render a ranking such as ("A", "B = C") as "A > B = C" using short labels.
+
+    Entries are decomposed using the known configuration names so that names
+    containing " = " still map correctly.
+    """
+    lookup = dict(zip(names, short_labels(names)))
+    groups: List[str] = []
+    for entry in ranking:
+        parts: List[str] = []
+        remaining = entry
+        while remaining:
+            match = next(
+                (name for name in lookup if remaining == name or remaining.startswith(name + " = ")),
+                None,
+            )
+            if match is None:
+                parts.append(remaining)
+                break
+            parts.append(lookup[match])
+            remaining = remaining[len(match) + 3 :]
+        groups.append(" = ".join(parts))
+    return " > ".join(groups)
 
 
 def default_configurations() -> Tuple[Configuration, ...]:
