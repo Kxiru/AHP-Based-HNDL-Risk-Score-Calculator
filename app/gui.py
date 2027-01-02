@@ -7,10 +7,11 @@ Mathematical and scoring logic lives in ``app.ahp``, ``app.scoring`` and
 from __future__ import annotations
 
 import tkinter as tk
-from tkinter import font as tkfont, ttk
+from datetime import datetime
+from tkinter import filedialog, font as tkfont, messagebox, ttk
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-from app import ahp, scoring, sensitivity, validation
+from app import ahp, export, scoring, sensitivity, validation, version_string
 from app.models import (
     COMPOSITE_PRECISION,
     CR_THRESHOLD,
@@ -71,6 +72,7 @@ class App(tk.Tk):
         self.ahp_result: Optional[AhpResult] = None
         self.results: List[ConfigurationResult] = []
         self.errors: List[str] = []
+        self.configurations: List[Configuration] = []
         self.config_rows: List[Dict[str, Any]] = []
         self.matrix_comboboxes: Dict[Tuple[int, int], ttk.Combobox] = {}
         self.reciprocal_labels: Dict[Tuple[int, int], ttk.Label] = {}
@@ -424,6 +426,7 @@ class App(tk.Tk):
     def _build_results(self, view: ttk.Frame) -> None:
         ttk.Label(view, text="Results", style="Title.TLabel").pack(anchor="w")
         ttk.Label(view, text=f"Higher composite scores indicate greater HNDL prioritisation. {DIMENSION_LEGEND}.", style="Muted.TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w", pady=(6, 12))
+        ttk.Button(view, text="Export results", command=self.export_results).pack(anchor="w", pady=(0, 8))
         self.results_tree = self._make_tree(view, ("configuration", "ce", "mr", "dl", "composite"), {
             "configuration": "Configuration", "ce": "CE score", "mr": "MR score", "dl": "DL score", "composite": "Composite R"
         }, height=5)
@@ -466,6 +469,7 @@ class App(tk.Tk):
             wraplength=WRAP_DEFAULT,
             justify="left",
         ).pack(anchor="w", pady=(4, 10))
+        ttk.Label(view, text=f"Version {version_string()}", style="Muted.TLabel").pack(anchor="w", pady=(0, 6))
         sections = [
             ("Scope", "This academic artefact assesses HNDL confidentiality risk for hypothetical cloud-based EHR configurations using three anchored dimensions: Cryptographic Exposure, Migration Readiness and Data Longevity. Higher scores always mean greater HNDL risk."),
             ("Scoring anchors", "Cryptographic Exposure: 0-25%=1, 25-50%=2, 50-75%=3, >75%=4 (RSA/ECC-dependent share). Migration Readiness: 1 approved roadmap with dated milestones/owners and pilots/testing; 2 approved roadmap with dated milestones/owners but no pilots/testing; 3 informal/draft plans only; 4 no documented plan. Data Longevity: <=10y=1, 10-20y=2, 20-30y=3, >30y or indefinite=4."),
@@ -476,6 +480,51 @@ class App(tk.Tk):
             card = ttk.LabelFrame(view, text=title, style="Card.TLabelframe", padding=12)
             card.pack(fill="x", pady=6)
             ttk.Label(card, text=body, style="Card.TLabel", wraplength=WRAP_DEFAULT, justify="left").pack(anchor="w")
+
+    def export_problems(self) -> List[str]:
+        """Return reasons the current state cannot be exported (empty if it can)."""
+        problems = list(dict.fromkeys(self.errors))
+        if self.ahp_result is None and not any(message.startswith("AHP weighting") for message in problems):
+            problems.append("AHP weighting is unavailable")
+        if not self.config_rows:
+            problems.append("No configurations have been entered")
+        elif not problems and len(self.results) != len(self.config_rows):
+            problems.append("One or more configurations are incomplete")
+        return problems
+
+    def export_results(self) -> None:
+        problems = self.export_problems()
+        if problems:
+            messagebox.showwarning("Cannot export", "Export needs valid, complete inputs. Fix the following first:\n\n- " + "\n- ".join(problems))
+            return
+        assert self.ahp_result is not None
+        stamp = datetime.now()
+        path = filedialog.asksaveasfilename(
+            title="Export results",
+            defaultextension=".csv",
+            initialfile=f"hndl-results-{stamp:%Y%m%d-%H%M%S}.csv",
+            filetypes=(("CSV file", "*.csv"), ("Text report", "*.txt")),
+        )
+        if not path:
+            return
+        data = export.ReportData(
+            matrix=self.matrix,
+            ahp_result=self.ahp_result,
+            configurations=self.configurations,
+            results=self.results,
+            judgement_rows=sensitivity.judgement_sensitivity(self.matrix, self.results),
+            score_rows=sensitivity.scoring_sensitivity(self.results, self.ahp_result.weights),
+            version=version_string(),
+            timestamp=stamp,
+        )
+        text = export.build_text_report(data) if path.lower().endswith(".txt") else export.build_csv(data)
+        try:
+            with open(path, "w", encoding="utf-8", newline="") as handle:
+                handle.write(text)
+        except OSError as exc:
+            messagebox.showerror("Export failed", str(exc))
+            return
+        messagebox.showinfo("Export complete", f"Results exported to {path}")
 
     def refresh(self) -> None:
         self.errors = []
@@ -512,6 +561,7 @@ class App(tk.Tk):
                 except ValueError as exc:
                     self.errors.append(f"{configuration.name}: {exc}")
 
+        self.configurations = configurations
         self._update_matrix_view()
         self._update_results_view()
         self._update_dashboard(len(configurations), configurations)

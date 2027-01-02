@@ -40,7 +40,10 @@ application's Methodology / About view.
 ## Features
 
 - Anchored scoring for CE, MR and DL, including an indefinite DL option.
-- Editable, user-named hypothetical configurations (two included by default).
+- Editable, user-named hypothetical configurations (four included by default: A
+  and B are extreme-case sanity checks, where A dominates B; C and D are
+  trade-off cases where neither dominates, so their order depends on the
+  weights).
 - AHP pairwise comparisons on Saaty's scale with enforced reciprocity.
 - Priority weights from the normalised principal eigenvector (power iteration).
 - Maximum eigenvalue, Consistency Index (CI), Random Consistency Index (RI)
@@ -49,7 +52,22 @@ application's Methodology / About view.
 - Side-by-side configuration comparison with score difference and ranking.
 - Deterministic OAT judgement sensitivity (each pairwise judgement moved one
   Saaty step; weights, CR, scores, ranking and tipping points reported).
-- Deterministic one-at-a-time (OAT) scoring sensitivity (+/-1 per dimension).
+- Deterministic one-at-a-time (OAT) scoring sensitivity: each +/-1 change to
+  one configuration's dimension score (within 1-4) re-ranks all configurations
+  and reports the baseline ranking, new ranking, margin (gap between the top
+  two composites) and whether the ranking changed (tipping point).
+- Tie rule: composites within TIE_TOLERANCE (1e-9) are treated as equal and
+  shown as tied ("A = B"). A tipping point is only a strict reversal of a
+  pair that was strictly ordered at baseline; moving between tied and ordered
+  is not a tipping point.
+- Export results (Results page): a UTF-8 CSV or plain-text report with
+  timestamp, app version, matrix, weights, lambda_max, CI, RI, CR,
+  configuration inputs, scores, contributions, composite, rank, both
+  sensitivity tables and the limitation notice. Export is refused, naming the
+  problem, if any input is invalid or incomplete.
+- Version (APP_VERSION in app/__init__.py) and the short git hash (when
+  available) are shown on the Methodology / About page and written into
+  exports.
 - Input validation with user-friendly error messages and completeness status.
 
 ## Methodology overview
@@ -170,11 +188,12 @@ AHP-Based-HNDL-Risk-Score-Calculator/
 │   ├── ahp.py              # Pairwise matrix, eigenvector, CI/RI/CR
 │   ├── validation.py       # User-facing input parsing and checks
 │   ├── sensitivity.py      # OAT judgement and scoring sensitivity analysis
+│   ├── export.py           # CSV / text report builders (no Tk)
 │   ├── theme.py            # Colour palette and fonts
 │   ├── widgets.py          # Scrollable frame, tooltips, table hover text
 │   └── gui.py              # Tkinter/ttk interface and presentation
 ├── tests/
-│   └── __init__.py         # Test suite added in a dedicated commit
+│   └── test_*.py           # Unit tests (python3 -m unittest discover -s tests)
 ├── docs/
 │   └── methodology.md      # Method summary and limitations
 └── scripts/

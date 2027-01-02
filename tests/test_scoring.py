@@ -110,6 +110,19 @@ class ScoringTests(unittest.TestCase):
         self.assertAlmostEqual(sum(result.contributions), result.composite, places=9)
         self.assertAlmostEqual(result.composite, 1.5714285714285714, places=9)
 
+    def test_composite_monotone_in_each_score_and_bounded(self) -> None:
+        weights = ahp.consistency(ahp.default_matrix()).weights
+        base = [(a, b, c) for a in range(1, 5) for b in range(1, 5) for c in range(1, 5)]
+        for scores in base:
+            self.assertTrue(1.0 <= scoring.composite_score(weights, scores) <= 4.0)
+            for index in range(3):
+                if scores[index] < 4:
+                    raised = list(scores)
+                    raised[index] += 1
+                    self.assertGreaterEqual(
+                        scoring.composite_score(weights, raised), scoring.composite_score(weights, scores)
+                    )
+
     def test_default_configurations_and_ranking(self) -> None:
         weights = ahp.consistency(ahp.default_matrix())
         configs = default_configurations()

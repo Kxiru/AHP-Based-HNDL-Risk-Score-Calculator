@@ -155,12 +155,35 @@ analysis.
   weights, CR, composite scores, ranking and score margin are recomputed. The
   ranking is robust if it is unchanged under all variants; any variant that
   reverses it is reported as a tipping point.
-- **Scoring sensitivity:** each dimension score is increased or decreased by 1
-  where the 1-4 bounds permit, while other scores and weights remain fixed.
+- **Scoring sensitivity:** each dimension score of one configuration is
+  increased or decreased by 1 where the 1-4 bounds permit, while all other
+  scores and the weights remain fixed. The composite of every configuration is
+  then recomputed and reported as the baseline ranking, new ranking, margin
+  (gap between the top two composites; n/a with fewer than two configurations)
+  and whether the ranking changed.
+- **Tie rule:** composites within TIE_TOLERANCE (1e-9) are equal and shown as
+  tied ("A = B"). A tipping point is a strict reversal of a pair that was
+  strictly ordered at baseline; a change between tied and ordered states is not
+  a tipping point.
+- **Default configurations:** A (CE 85%, MR 4, DL indefinite; scores 4,4,4) and
+  B (CE 20%, MR 1, DL 15y; 1,1,2) are extreme-case sanity checks. C (CE 90%,
+  MR 1, DL 15y; 4,1,2) and D (CE 30%, MR 4, DL 25y; 2,4,3) are non-dominated
+  trade-offs. With default weights the composites are A 4.000, D 2.857,
+  C 2.429, B 1.571; a single change (C's DL 2 -> 3, or D's DL 3 -> 2) reverses
+  C and D.
 
 The analysis reports baseline and perturbed scores, deltas, and whether the
 relative ranking of configurations changes. Sensitivity analysis evaluates
 dependence on assumptions; it does not validate the model.
+
+## Export and version
+
+Export results (Results page) writes a UTF-8 CSV or plain-text report with the
+timestamp, app version (APP_VERSION plus short git hash when available), the
+pairwise matrix, weights, lambda_max, CI, RI, CR, each configuration's raw
+inputs, scores, contributions, composite and rank, both sensitivity tables, and
+the limitation notice. Export is refused if any input is invalid or incomplete.
+The version is also shown on the Methodology / About page.
 
 ## Limitations
 

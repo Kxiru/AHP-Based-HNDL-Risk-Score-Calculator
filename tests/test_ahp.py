@@ -51,6 +51,28 @@ class AhpTests(unittest.TestCase):
         with self.assertRaises(ahp.AhpError):
             ahp.parse_saaty("abc")
 
+    def test_ce_vs_mr_three_reference_values(self) -> None:
+        matrix = ahp.default_matrix()
+        ahp.set_comparison(matrix, 0, 1, 3)
+        result = ahp.consistency(matrix)
+        for actual, expected in zip(result.weights, (0.320, 0.122, 0.558)):
+            self.assertAlmostEqual(actual, expected, places=3)
+        self.assertAlmostEqual(result.cr, 0.016, places=3)
+
+    def test_single_inconsistent_triad_exceeds_threshold(self) -> None:
+        matrix = ahp.default_matrix()
+        ahp.set_comparison(matrix, 0, 1, 9)
+        self.assertGreater(ahp.consistency(matrix).cr, 0.10)
+
+    def test_weights_sum_to_one_and_lie_in_open_unit_interval(self) -> None:
+        for value in (1.0 / 9.0, 1.0 / 3.0, 1, 3, 9):
+            matrix = ahp.default_matrix()
+            ahp.set_comparison(matrix, 1, 2, value)
+            weights = ahp.consistency(matrix).weights
+            with self.subTest(value=value):
+                self.assertAlmostEqual(sum(weights), 1.0, places=9)
+                self.assertTrue(all(0.0 < weight < 1.0 for weight in weights))
+
     def test_inconsistent_matrix_detected(self) -> None:
         matrix = ahp.default_matrix()
         ahp.set_comparison(matrix, 0, 1, 9)
